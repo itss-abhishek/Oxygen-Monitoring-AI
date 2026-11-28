@@ -2801,17 +2801,7 @@ body {
   margin-bottom: 8px;
 }
 
-.badge-status-planned {
-  display: inline-block;
-  background: #f1f5f9;
-  color: #64748b;
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 4px;
-  margin-bottom: 10px;
-}
-
+.badge-status-planned,
 .badge-status-live {
   display: inline-block;
   background: var(--teal-light);
@@ -2823,6 +2813,7 @@ body {
   margin-bottom: 10px;
 }
 
+.dark .badge-status-planned,
 .dark .badge-status-live {
   background: rgba(13, 148, 136, 0.22);
   color: #2dd4bf;

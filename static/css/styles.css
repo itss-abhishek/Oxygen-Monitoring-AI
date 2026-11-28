@@ -64,13 +64,28 @@
   --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
   --sidebar-width: 260px;
-  --header-height: 70px;
+  --header-height: 64px;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
   --shadow-sm: 0 1px 3px rgba(0,0,0,0.05);
   --shadow-md: 0 4px 14px rgba(0,0,0,0.06);
   --shadow-lg: 0 10px 30px rgba(0,0,0,0.08);
+
+  /* 4px & 8px Modular Spacing System */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-9: 36px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --space-16: 64px;
 }
 
 /* ═════════════════════════════════════════════════════════════════════════
@@ -878,7 +893,7 @@ select option,
 html, body {
   overflow-x: clip;
   width: 100%;
-  scroll-padding-top: 80px;
+  scroll-padding-top: 72px;
 }
 
 body {
@@ -1155,7 +1170,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 32px;
+  padding: 0 28px;
   position: sticky;
   top: 0;
   z-index: 90;
@@ -1379,7 +1394,7 @@ body {
    ═════════════════════════════════════════════════════════════════════════ */
 .page-view {
   display: none;
-  padding: 30px 32px;
+  padding: 28px 32px;
   animation: fadeIn 0.25s ease-out;
 }
 
@@ -1397,7 +1412,7 @@ body {
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
-  padding: 24px;
+  padding: 20px 24px;
   position: relative;
 }
 
@@ -1438,12 +1453,13 @@ body {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 20px;
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 
 .metric-card {
   display: flex;
   flex-direction: column;
+  padding: 18px 20px;
 }
 
 .icon-wrap {
@@ -1574,8 +1590,8 @@ body {
 .charts-grid-two {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
-  margin-bottom: 24px;
+  gap: 24px;
+  margin-bottom: 28px;
 }
 
 .charts-grid-two > .card {
@@ -1652,7 +1668,8 @@ body {
 .bottom-split-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
+  gap: 24px;
+  margin-bottom: 28px;
   align-items: stretch;
 }
 
@@ -2358,7 +2375,7 @@ body {
   background-color: #ffffff;
   color: var(--text-main);
   scroll-behavior: smooth;
-  padding-top: 72px;
+  padding-top: 64px;
 }
 
 /* Fixed Home Navbar (Always Visible on Scroll) */
@@ -2373,14 +2390,14 @@ body {
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-light);
   z-index: 1000;
-  height: 72px;
+  height: 64px;
 }
 
 .home-nav-container {
   max-width: 1240px;
   margin: 0 auto;
   height: 100%;
-  padding: 0 24px;
+  padding: 0 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3785,7 +3802,7 @@ body {
 
   /* Dashboard View Spacing */
   .page-view {
-    padding: 16px 14px;
+    padding: 16px;
   }
 
   /* View Header Bars */
@@ -3896,8 +3913,11 @@ body {
     grid-template-columns: repeat(2, 1fr);
     gap: 12px;
   }
+  .card {
+    padding: 16px;
+  }
   .metric-card {
-    padding: 16px 14px;
+    padding: 16px;
   }
   .metric-val {
     font-size: clamp(1.75rem, 5vw, 2.1rem);
@@ -3908,7 +3928,7 @@ body {
     height: 230px;
   }
   .chart-card {
-    padding: 16px 14px;
+    padding: 16px;
   }
 
   /* Tables & Horizontal Touch Scrolling */
@@ -4063,20 +4083,20 @@ body {
 
   /* Page View & Cards */
   .page-view {
-    padding: 12px 10px;
+    padding: 16px 12px;
   }
   .card {
-    padding: 14px 12px;
+    padding: 16px 14px;
     border-radius: 12px;
   }
 
   /* Metric Cards Single Column */
   .metrics-grid {
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   .metric-card {
-    padding: 14px 12px;
+    padding: 16px 14px;
   }
   .metric-val {
     font-size: 1.85rem;

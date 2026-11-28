@@ -20,12 +20,6 @@ DEFAULT_THRESHOLDS = {
     "prescribed_flow_lpm": 2.0,   # L/min — illustrative prescribed setting
 }
 
-CYLINDER_PRESETS = {
-    "Type D (≈415 L)": 415,
-    "Type E (≈660 L)": 660,
-    "Type M (≈3450 L)": 3450,
-}
-
 # ---------------------------------------------------------------------------
 # Data classes
 # ---------------------------------------------------------------------------

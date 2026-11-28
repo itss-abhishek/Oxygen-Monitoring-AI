@@ -4,6 +4,7 @@ IoT-Enabled Smart Oxygen Cylinder Monitoring System with AI-Driven Healthcare Re
 """
 
 import os
+import re
 import time
 import tempfile
 from datetime import datetime, timedelta
@@ -100,17 +101,28 @@ def init_db(app):
         if ("supabase.co" in database_url or "supabase.com" in database_url) and "sslmode" not in database_url:
             sep = "&" if "?" in database_url else "?"
             database_url = f"{database_url}{sep}sslmode=require"
-        
-        # Test driver availability: prefer pg8000 if psycopg2 is missing on serverless Linux
+
+        # Explicitly resolve installed PostgreSQL driver to prevent missing driver import crashes
+        chosen_driver = None
         try:
-            import psycopg2  # noqa: F401
+            import psycopg  # psycopg v3
+            chosen_driver = "postgresql+psycopg"
         except ImportError:
             try:
-                import pg8000  # noqa: F401
-                if database_url.startswith("postgresql://"):
-                    database_url = database_url.replace("postgresql://", "postgresql+pg8000://", 1)
+                import psycopg2  # psycopg2-binary
+                chosen_driver = "postgresql+psycopg2"
             except ImportError:
-                pass
+                try:
+                    import pg8000  # pg8000 pure python driver
+                    chosen_driver = "postgresql+pg8000"
+                except ImportError:
+                    chosen_driver = None
+
+        if chosen_driver:
+            if database_url.startswith("postgresql://") or database_url.startswith("postgres://"):
+                database_url = re.sub(r"^postgres(ql)?://", f"{chosen_driver}://", database_url, count=1)
+        else:
+            database_url = f"sqlite:///{DB_PATH}"
 
         app.config["SQLALCHEMY_DATABASE_URI"] = database_url
     else:
@@ -122,13 +134,10 @@ def init_db(app):
         "pool_recycle": 300
     }
 
-    if "sqlalchemy" not in app.extensions:
-        db.init_app(app)
-
-    with app.app_context():
-        # Safeguarded startup: If cloud DB is unreachable or credentials invalid,
-        # fallback gracefully to local SQLite so the serverless app never crashes with 500 error.
-        try:
+    def _setup_tables():
+        if "sqlalchemy" not in app.extensions:
+            db.init_app(app)
+        with app.app_context():
             db.create_all()
             seed_initial_cylinders()
             prune_telemetry_older_than(hours=24, force=True)
@@ -138,14 +147,18 @@ def init_db(app):
                     bootstrap_main_admin("admin@iilm.edu", "Main Administrator", "Admin@IILM2026")
             except Exception:
                 pass
-        except Exception as err:
-            print(f"[OxySense DB Warning] Cloud DB initialization failed ({err}). Falling back to SQLite...")
-            app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_PATH}"
-            try:
-                db.create_all()
-                seed_initial_cylinders()
-            except Exception as e2:
-                print(f"[OxySense DB Warning] Local fallback error: {e2}")
+
+    try:
+        _setup_tables()
+    except Exception as err:
+        print(f"[OxySense DB Warning] Database initialization failed ({err}). Falling back to local SQLite...")
+        app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_PATH}"
+        if "sqlalchemy" in app.extensions:
+            del app.extensions["sqlalchemy"]
+        try:
+            _setup_tables()
+        except Exception as e2:
+            print(f"[OxySense DB Warning] Local fallback failed: {e2}")
 
 
 _last_prune_ts = 0.0

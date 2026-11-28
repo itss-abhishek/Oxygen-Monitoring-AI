@@ -11,10 +11,9 @@ import hashlib
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from datetime import datetime, timedelta
 from functools import wraps
-from flask import request, jsonify, session, current_app
-from backend.models import db, User, EmailOTP
+from flask import jsonify, session
+from backend.models import User
 
 ALLOWED_DOMAIN = "@iilm.edu"
 EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@iilm\.edu$", re.IGNORECASE)

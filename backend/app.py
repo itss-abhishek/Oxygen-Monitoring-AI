@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from flask import Flask, jsonify, request, render_template, Response, send_file, session, has_app_context
+from flask import Flask, jsonify, request, render_template, Response, session, has_app_context
 from werkzeug.security import generate_password_hash, check_password_hash
 from backend.simulation_engine import telemetry_instance, generate_ai_insights
 from backend.mock_data import MOCK_CYLINDERS
@@ -27,7 +27,6 @@ from backend.auth import (
     verify_otp_hash,
     send_otp_email,
     get_current_user,
-    login_required,
     role_required,
     main_admin_required,
     verify_esp32_key,

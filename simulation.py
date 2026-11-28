@@ -9,7 +9,6 @@ ETE calculations are simplified demonstrations and must NOT be used for clinical
 from dataclasses import dataclass
 from typing import List, Tuple
 import random
-import math
 
 # ---------------------------------------------------------------------------
 # Configuration — demonstration thresholds (adjustable in the dashboard)

@@ -7,7 +7,7 @@ import os
 import time
 import tempfile
 from datetime import datetime, timedelta
-from backend.models import db, Cylinder, Telemetry, Alert, User, EmailOTP
+from backend.models import db, Cylinder, Telemetry, Alert, User
 
 # Base project path where oxygen_monitoring.db resides
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))

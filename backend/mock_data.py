@@ -2,7 +2,6 @@
 backend/mock_data.py — Mock inventory of hospital oxygen cylinders and fleet registry.
 """
 
-from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
 MOCK_CYLINDERS: List[Dict[str, Any]] = [

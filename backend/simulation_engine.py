@@ -9,12 +9,10 @@ Contains:
 """
 
 import os
-import math
 import random
 import time
 from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional
-import requests
 
 try:
     from dotenv import load_dotenv

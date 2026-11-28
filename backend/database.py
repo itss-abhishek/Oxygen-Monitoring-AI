@@ -96,26 +96,56 @@ def init_db(app):
     if database_url:
         if database_url.startswith("postgres://"):
             database_url = database_url.replace("postgres://", "postgresql://", 1)
+        # Ensure sslmode=require for cloud Supabase
+        if ("supabase.co" in database_url or "supabase.com" in database_url) and "sslmode" not in database_url:
+            sep = "&" if "?" in database_url else "?"
+            database_url = f"{database_url}{sep}sslmode=require"
+        
+        # Test driver availability: prefer pg8000 if psycopg2 is missing on serverless Linux
+        try:
+            import psycopg2  # noqa: F401
+        except ImportError:
+            try:
+                import pg8000  # noqa: F401
+                if database_url.startswith("postgresql://"):
+                    database_url = database_url.replace("postgresql://", "postgresql+pg8000://", 1)
+            except ImportError:
+                pass
+
         app.config["SQLALCHEMY_DATABASE_URI"] = database_url
     else:
         app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_PATH}"
+
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+        "pool_pre_ping": True,
+        "pool_recycle": 300
+    }
 
     if "sqlalchemy" not in app.extensions:
         db.init_app(app)
 
     with app.app_context():
-        # db.create_all() only creates tables that do NOT already exist.
-        # It never deletes existing tables or records.
-        db.create_all()
-        seed_initial_cylinders()
-        prune_telemetry_older_than(hours=24, force=True)
+        # Safeguarded startup: If cloud DB is unreachable or credentials invalid,
+        # fallback gracefully to local SQLite so the serverless app never crashes with 500 error.
         try:
-            from backend.bootstrap_admin import bootstrap_main_admin
-            if not User.query.filter_by(is_main_admin=True).first():
-                bootstrap_main_admin("admin@iilm.edu", "Main Administrator", "Admin@IILM2026")
-        except Exception:
-            pass
+            db.create_all()
+            seed_initial_cylinders()
+            prune_telemetry_older_than(hours=24, force=True)
+            try:
+                from backend.bootstrap_admin import bootstrap_main_admin
+                if not User.query.filter_by(is_main_admin=True).first():
+                    bootstrap_main_admin("admin@iilm.edu", "Main Administrator", "Admin@IILM2026")
+            except Exception:
+                pass
+        except Exception as err:
+            print(f"[OxySense DB Warning] Cloud DB initialization failed ({err}). Falling back to SQLite...")
+            app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_PATH}"
+            try:
+                db.create_all()
+                seed_initial_cylinders()
+            except Exception as e2:
+                print(f"[OxySense DB Warning] Local fallback error: {e2}")
 
 
 _last_prune_ts = 0.0

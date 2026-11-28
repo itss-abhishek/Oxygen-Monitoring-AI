@@ -40,10 +40,19 @@ try:
 except ImportError:
     serial = None
 
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+template_dir = os.path.join(BASE_DIR, "templates")
+if not os.path.isdir(template_dir):
+    template_dir = os.path.abspath("templates")
+
+static_dir = os.path.join(BASE_DIR, "static")
+if not os.path.isdir(static_dir):
+    static_dir = os.path.abspath("static")
+
 app = Flask(
     __name__,
-    template_folder=os.path.join(os.path.dirname(__file__), "..", "templates"),
-    static_folder=os.path.join(os.path.dirname(__file__), "..", "static")
+    template_folder=template_dir,
+    static_folder=static_dir
 )
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "oxysense-demo-secret-key-2026")

@@ -9,9 +9,11 @@ import json
 import time
 import threading
 from datetime import datetime, timedelta
-from dotenv import load_dotenv
-
-load_dotenv()
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 from flask import Flask, jsonify, request, render_template, Response, session, has_app_context
 from werkzeug.security import generate_password_hash, check_password_hash

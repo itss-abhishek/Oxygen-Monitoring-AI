@@ -12,30 +12,13 @@ for path in [PROJECT_ROOT, CURRENT_DIR, os.getcwd()]:
 try:
     from backend.app import app as flask_app
 
-    class VercelPathMiddleware:
-        """
-        WSGI middleware that restores the real request path when Vercel rewrites
-        forward requests to /api/index instead of the actual user URL.
-        """
-        def __init__(self, wsgi_app):
-            self.wsgi_app = wsgi_app
-
-        def __call__(self, environ, start_response):
-            matched = environ.get("HTTP_X_MATCHED_PATH") or environ.get("HTTP_X_FORWARDED_URI")
-            if matched:
-                environ["PATH_INFO"] = matched.split("?")[0]
-            else:
-                p = environ.get("PATH_INFO", "")
-                if p in ("/api/index.py", "/api/index", "/api", "/api/"):
-                    environ["PATH_INFO"] = "/"
-                elif p.startswith("/api/index.py/"):
-                    environ["PATH_INFO"] = p[len("/api/index.py"):]
-                elif p.startswith("/api/index/"):
-                    environ["PATH_INFO"] = p[len("/api/index"):]
-
-            return self.wsgi_app(environ, start_response)
-
-    app = VercelPathMiddleware(flask_app)
+    def app(environ, start_response):
+        original_path = environ.get("HTTP_X_MATCHED_PATH") or environ.get("HTTP_X_FORWARDED_URI")
+        if original_path:
+            environ["PATH_INFO"] = original_path.split("?")[0]
+        elif environ.get("PATH_INFO") == "/api/index.py":
+            environ["PATH_INFO"] = "/"
+        return flask_app(environ, start_response)
 
 except Exception as e:
     import traceback

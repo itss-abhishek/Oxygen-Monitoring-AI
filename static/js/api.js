@@ -93,6 +93,29 @@ const OxyAPI = {
     return res.json();
   },
 
+  async sendOtp(email) {
+    const res = await fetch('/api/auth/send-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    return res.json();
+  },
+
+  async verifyOtp(email, otp) {
+    const res = await fetch('/api/auth/verify-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, otp })
+    });
+    return res.json();
+  },
+
+  async getMe() {
+    const res = await fetch('/api/auth/me');
+    return res.json();
+  },
+
   async login(email, password) {
     const res = await fetch('/api/auth/login', {
       method: 'POST',

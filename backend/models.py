@@ -194,18 +194,40 @@ class User(db.Model):
 class EmailOTP(db.Model):
     """
     EmailOTP Table:
-    Stores single-use 6-digit OTP verification codes with 10-minute expiry.
+    Stores single-use 6-digit OTP verification codes with 5-minute expiry.
     """
     __tablename__ = "email_otps"
 
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     email = db.Column(db.String(120), nullable=False, index=True)
     otp_hash = db.Column(db.String(128), nullable=False)
-    purpose = db.Column(db.String(30), nullable=False, default="REGISTRATION")
+    purpose = db.Column(db.String(30), nullable=False, default="AUTH")
     attempts = db.Column(db.Integer, nullable=False, default=0)
+    ip_address = db.Column(db.String(45), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
     is_used = db.Column(db.Boolean, nullable=False, default=False)
 
     def is_valid(self):
         return not self.is_used and datetime.utcnow() <= self.expires_at and self.attempts < 5
+
+
+class UserSession(db.Model):
+    """
+    UserSession Table:
+    Server-side session store with immediate revocation support.
+    """
+    __tablename__ = "user_sessions"
+
+    session_token = db.Column(db.String(64), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    ip_address = db.Column(db.String(45), nullable=True)
+    user_agent = db.Column(db.String(255), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False, index=True)
+    is_revoked = db.Column(db.Boolean, default=False, nullable=False)
+
+    user = db.relationship("User", backref=db.backref("sessions", lazy="dynamic"))
+
+    def is_valid(self):
+        return not self.is_revoked and datetime.utcnow() <= self.expires_at

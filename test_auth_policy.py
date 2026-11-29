@@ -336,3 +336,118 @@ def test_login_with_email_otp(auth_client):
     assert res_verify.get_json()["success"] is True
     assert res_verify.get_json()["user"]["role"] == "MAIN_ADMIN"
 
+
+def test_unified_send_and_verify_otp_new_and_existing_user(auth_client, monkeypatch):
+    """Test unified /api/auth/send-otp and /api/auth/verify-otp with Resend mocked."""
+    from backend.auth import hash_otp_hmac
+
+    # Mock send_resend_otp_email so no external HTTP request is made
+    import backend.app as app_module
+    monkeypatch.setattr(app_module, "send_resend_otp_email", lambda email, otp, **kwargs: (True, "sent"))
+
+    target_email = "newpatient@gmail.com"
+    with app.app_context():
+        EmailOTP.query.filter_by(email=target_email).delete()
+        User.query.filter_by(email=target_email).delete()
+        db.session.commit()
+
+    # 1. Invalid email check
+    res_bad = auth_client.post("/api/auth/send-otp", json={"email": "bad-email"})
+    assert res_bad.status_code == 400
+
+    # 2. Dispatch OTP
+    res_send = auth_client.post("/api/auth/send-otp", json={"email": target_email})
+    assert res_send.status_code == 200
+    assert res_send.get_json()["success"] is True
+
+    # 3. 60-second cooldown enforcement
+    res_cooldown = auth_client.post("/api/auth/send-otp", json={"email": target_email})
+    assert res_cooldown.status_code == 429
+    assert "wait" in res_cooldown.get_json()["error"].lower()
+
+    # Retrieve and force known OTP hash
+    raw_code = "789123"
+    with app.app_context():
+        otp_rec = EmailOTP.query.filter_by(email=target_email, is_used=False).order_by(EmailOTP.id.desc()).first()
+        assert otp_rec is not None
+        otp_rec.otp_hash = hash_otp_hmac(raw_code, app.secret_key)
+        db.session.commit()
+
+    # 4. Wrong OTP check
+    res_wrong = auth_client.post("/api/auth/verify-otp", json={"email": target_email, "otp": "000000"})
+    assert res_wrong.status_code == 400
+
+    # 5. Correct OTP -> auto-registers new user as VIEWER & logs in
+    res_ok = auth_client.post("/api/auth/verify-otp", json={"email": target_email, "otp": raw_code})
+    assert res_ok.status_code == 200
+    user_data = res_ok.get_json()["user"]
+    assert user_data["email"] == target_email
+    assert user_data["role"] == "VIEWER"
+
+    # 6. Replay attack / single-use: cannot reuse OTP
+    res_reuse = auth_client.post("/api/auth/verify-otp", json={"email": target_email, "otp": raw_code})
+    assert res_reuse.status_code == 400
+
+
+def test_passwordless_account_rejects_password_login(auth_client, monkeypatch):
+    """Ensure passwordless users cannot authenticate through POST /api/auth/login."""
+    from backend.auth import hash_otp_hmac
+    import backend.app as app_module
+    monkeypatch.setattr(app_module, "send_resend_otp_email", lambda email, otp, **kwargs: (True, "sent"))
+
+    email = "nopassword@gmail.com"
+    with app.app_context():
+        EmailOTP.query.filter_by(email=email).delete()
+        User.query.filter_by(email=email).delete()
+        db.session.commit()
+
+    auth_client.post("/api/auth/send-otp", json={"email": email})
+    with app.app_context():
+        otp_rec = EmailOTP.query.filter_by(email=email, is_used=False).order_by(EmailOTP.id.desc()).first()
+        otp_rec.otp_hash = hash_otp_hmac("112233", app.secret_key)
+        db.session.commit()
+
+    # Verify and create user
+    auth_client.post("/api/auth/verify-otp", json={"email": email, "otp": "112233"})
+
+    # Try password login with blank, random or empty passwords -> all rejected
+    for pw in ["", "password123", "!disabled:passwordless:test"]:
+        res_pw = auth_client.post("/api/auth/login", json={"email": email, "password": pw})
+        assert res_pw.status_code in (400, 401)
+
+
+def test_server_session_me_and_logout(auth_client, monkeypatch):
+    """Test server-backed session cookie validation via /api/auth/me and logout revocation."""
+    from backend.auth import hash_otp_hmac
+    import backend.app as app_module
+    monkeypatch.setattr(app_module, "send_resend_otp_email", lambda email, otp, **kwargs: (True, "sent"))
+
+    email = "session_user@gmail.com"
+    with app.app_context():
+        EmailOTP.query.filter_by(email=email).delete()
+        User.query.filter_by(email=email).delete()
+        db.session.commit()
+
+    auth_client.post("/api/auth/send-otp", json={"email": email})
+    with app.app_context():
+        otp_rec = EmailOTP.query.filter_by(email=email, is_used=False).order_by(EmailOTP.id.desc()).first()
+        otp_rec.otp_hash = hash_otp_hmac("554433", app.secret_key)
+        db.session.commit()
+
+    # Login to acquire session cookie
+    auth_client.post("/api/auth/verify-otp", json={"email": email, "otp": "554433"})
+
+    # GET /api/auth/me should return user
+    res_me = auth_client.get("/api/auth/me")
+    assert res_me.status_code == 200
+    assert res_me.get_json()["user"]["email"] == email
+
+    # POST /api/auth/logout should revoke session
+    res_logout = auth_client.post("/api/auth/logout")
+    assert res_logout.status_code == 200
+
+    # GET /api/auth/me should now return 401
+    res_me_after = auth_client.get("/api/auth/me")
+    assert res_me_after.status_code == 401
+
+

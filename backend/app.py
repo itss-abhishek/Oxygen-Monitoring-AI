@@ -7,6 +7,7 @@ import io
 import csv
 import json
 import time
+import secrets
 import threading
 from datetime import datetime, timedelta
 try:
@@ -19,16 +20,23 @@ from flask import Flask, jsonify, request, render_template, Response, session, h
 from werkzeug.security import generate_password_hash, check_password_hash
 from backend.simulation_engine import telemetry_instance, generate_ai_insights
 from backend.mock_data import MOCK_CYLINDERS
-from backend.models import db, Cylinder, Telemetry, Alert, User, EmailOTP
+from backend.models import db, Cylinder, Telemetry, Alert, User, EmailOTP, UserSession
 from backend.database import init_db, prune_telemetry_older_than
 from backend.auth import (
     ALLOWED_DOMAIN,
+    validate_email,
     validate_institutional_email,
     generate_secure_otp,
+    hash_otp_hmac,
+    verify_otp_hmac,
     hash_otp,
     verify_otp_hash,
     send_otp_email,
+    send_resend_otp_email,
+    create_server_session,
     get_current_user,
+    revoke_server_session,
+    SESSION_COOKIE_NAME,
     role_required,
     main_admin_required,
     verify_esp32_key,
@@ -56,10 +64,10 @@ app = Flask(
     static_folder=static_dir
 )
 app.config["TEMPLATES_AUTO_RELOAD"] = True
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "oxysense-demo-secret-key-2026")
+app.secret_key = os.environ.get("SESSION_SECRET") or os.environ.get("FLASK_SECRET_KEY", "oxysense-demo-secret-key-2026")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_SECURE"] = os.environ.get("FLASK_ENV") == "production"
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("FLASK_ENV") == "production" or bool(os.environ.get("VERCEL"))
 
 # Initialize SQLite database (oxygen_monitoring.db) and demonstration fleet models
 init_db(app)
@@ -256,7 +264,7 @@ def auth_login():
     search_email = email if "@" in email else f"{email}{ALLOWED_DOMAIN}"
     db_user = User.query.filter_by(email=search_email).first()
 
-    if not db_user or not check_password_hash(db_user.password_hash, password):
+    if not db_user or db_user.password_hash.startswith("!disabled:") or not check_password_hash(db_user.password_hash, password):
         return jsonify({"success": False, "error": "Invalid email or password."}), 401
 
     if not db_user.is_verified:
@@ -268,14 +276,26 @@ def auth_login():
     db_user.last_login = datetime.utcnow()
     db.session.commit()
 
+    token = create_server_session(db_user.id, req=request)
     session["user_id"] = db_user.id
     session["user"] = db_user.to_dict()
 
-    return jsonify({
+    resp = jsonify({
         "success": True,
         "message": "Authentication successful",
         "user": db_user.to_dict()
     })
+    is_prod = os.environ.get("FLASK_ENV") == "production" or bool(os.environ.get("VERCEL"))
+    resp.set_cookie(
+        SESSION_COOKIE_NAME,
+        token,
+        max_age=86400,
+        httponly=True,
+        secure=is_prod,
+        samesite="Lax",
+        path="/"
+    )
+    return resp
 
 
 @app.route("/api/auth/login-request-otp", methods=["POST"])
@@ -388,11 +408,221 @@ def auth_login_verify_otp():
     })
 
 
+@app.route("/api/auth/send-otp", methods=["POST"])
+def auth_send_otp():
+    """
+    Unified Passwordless Email OTP dispatch endpoint via Resend API.
+    Supports Gmail, university, and standard RFC email addresses.
+    5-minute expiry, database-backed 60s cooldown, dual rate limiting,
+    and anti-enumeration response.
+    """
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip().lower()
+
+    if not validate_email(email):
+        return jsonify({"success": False, "error": "Please enter a valid email address."}), 400
+
+    now_utc = datetime.utcnow()
+    client_ip = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or (request.remote_addr or "client")
+
+    # 1. Database-backed 60s Resend Cooldown per email
+    latest_otp = EmailOTP.query.filter_by(email=email).order_by(EmailOTP.id.desc()).first()
+    if latest_otp and (now_utc - latest_otp.created_at).total_seconds() < 60:
+        remaining_s = int(60 - (now_utc - latest_otp.created_at).total_seconds())
+        return jsonify({
+            "success": False,
+            "error": f"Please wait {remaining_s}s before requesting a new code.",
+            "cooldown_seconds": remaining_s
+        }), 429
+
+    # 2. Database-backed Rate Limit (Max 5 per 10m per email)
+    ten_min_ago = now_utc - timedelta(minutes=10)
+    email_recent_count = EmailOTP.query.filter(
+        EmailOTP.email == email,
+        EmailOTP.created_at >= ten_min_ago
+    ).count()
+    if email_recent_count >= 5:
+        return jsonify({
+            "success": False,
+            "error": "Too many requests for this email. Please wait 10 minutes."
+        }), 429
+
+    # 3. IP-based Rate Limit (Max 10 per 15m per IP)
+    fifteen_min_ago = now_utc - timedelta(minutes=15)
+    ip_recent_count = EmailOTP.query.filter(
+        EmailOTP.ip_address == client_ip,
+        EmailOTP.created_at >= fifteen_min_ago
+    ).count()
+    if ip_recent_count >= 10:
+        return jsonify({
+            "success": False,
+            "error": "Too many requests from this network. Please wait 15 minutes."
+        }), 429
+
+    # 4. Generate 6-digit OTP & HMAC-SHA256 hash
+    otp_code = generate_secure_otp()
+    otp_record = EmailOTP(
+        email=email,
+        otp_hash=hash_otp_hmac(otp_code, app.secret_key),
+        purpose="AUTH",
+        attempts=0,
+        ip_address=client_ip,
+        created_at=now_utc,
+        expires_at=now_utc + timedelta(minutes=5),
+        is_used=False
+    )
+    db.session.add(otp_record)
+    db.session.commit()
+
+    # 5. Dispatch via Resend API (with SMTP fallback)
+    existing_user = User.query.filter_by(email=email).first()
+    is_new = existing_user is None
+
+    sent_resend, resend_msg = send_resend_otp_email(email, otp_code, is_new_user=is_new)
+    if not sent_resend:
+        # Fallback to SMTP if Resend is unconfigured
+        sent_smtp, _ = send_otp_email(email, otp_code, getattr(existing_user, "full_name", "Colleague"))
+        if not sent_smtp and os.environ.get("RESEND_API_KEY"):
+            # Resend failed when explicitly configured: invalidate OTP to maintain security
+            otp_record.is_used = True
+            db.session.commit()
+            return jsonify({
+                "success": False,
+                "error": "Failed to dispatch verification email. Please try again later."
+            }), 502
+
+    return jsonify({
+        "success": True,
+        "message": "If this email is valid, a 6-digit verification code has been dispatched. Code expires in 5 minutes.",
+        "email": email,
+        "cooldown_seconds": 60
+    })
+
+
+@app.route("/api/auth/verify-otp", methods=["POST"])
+def auth_verify_otp():
+    """
+    Unified verification endpoint.
+    Atomic OTP verification, creates new user if non-existent,
+    establishes genuine database-backed server session with HttpOnly cookie.
+    """
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    otp = (data.get("otp") or "").strip()
+
+    if not validate_email(email) or len(otp) != 6 or not otp.isdigit():
+        return jsonify({"success": False, "error": "Valid email and 6-digit verification code are required."}), 400
+
+    now_utc = datetime.utcnow()
+
+    # Query latest unused OTP record
+    otp_record = EmailOTP.query.filter(
+        EmailOTP.email == email,
+        EmailOTP.is_used == False,
+        EmailOTP.expires_at >= now_utc
+    ).order_by(EmailOTP.id.desc()).first()
+
+    if not otp_record or otp_record.attempts >= 5:
+        return jsonify({
+            "success": False,
+            "error": "Verification code is invalid or has expired. Please request a new code."
+        }), 400
+
+    # Increment attempt counter
+    otp_record.attempts += 1
+    db.session.commit()
+
+    # Verify HMAC-SHA256 in constant time
+    if not verify_otp_hmac(otp, otp_record.otp_hash, app.secret_key):
+        remaining = max(0, 5 - otp_record.attempts)
+        if otp_record.attempts >= 5:
+            otp_record.is_used = True
+            db.session.commit()
+            return jsonify({
+                "success": False,
+                "error": "Maximum invalid attempts exceeded. This code has been invalidated."
+            }), 400
+        return jsonify({
+            "success": False,
+            "error": f"Incorrect verification code. {remaining} attempt(s) remaining."
+        }), 400
+
+    # Atomic single-use claim to prevent concurrent consumption
+    updated = EmailOTP.query.filter(
+        EmailOTP.id == otp_record.id,
+        EmailOTP.is_used == False
+    ).update({"is_used": True})
+    db.session.commit()
+
+    if not updated:
+        return jsonify({"success": False, "error": "This verification code was already consumed."}), 400
+
+    # Retrieve or create user (Passwordless)
+    user = User.query.filter_by(email=email).first()
+    if not user:
+        # Auto-create new verified user
+        user = User(
+            email=email,
+            full_name=email.split("@")[0].replace(".", " ").title(),
+            password_hash="!disabled:passwordless:" + secrets.token_hex(32),
+            role="VIEWER",
+            is_main_admin=False,
+            is_verified=True,
+            status="ACTIVE",
+            created_at=now_utc,
+            last_login=now_utc
+        )
+        db.session.add(user)
+        db.session.commit()
+    else:
+        if user.status == "SUSPENDED":
+            return jsonify({"success": False, "error": "Account suspended. Please contact the administrator."}), 403
+        user.is_verified = True
+        user.last_login = now_utc
+        db.session.commit()
+
+    # Create server-side session
+    token = create_server_session(user.id, req=request)
+    session["user_id"] = user.id
+    session["user"] = user.to_dict()
+
+    resp = jsonify({
+        "success": True,
+        "message": f"Welcome, {user.full_name}! Authentication successful.",
+        "user": user.to_dict()
+    })
+
+    # Set secure HttpOnly session cookie
+    is_prod = os.environ.get("FLASK_ENV") == "production" or bool(os.environ.get("VERCEL"))
+    resp.set_cookie(
+        SESSION_COOKIE_NAME,
+        token,
+        max_age=86400,
+        httponly=True,
+        secure=is_prod,
+        samesite="Lax",
+        path="/"
+    )
+    return resp
+
+
+@app.route("/api/auth/me", methods=["GET"])
+def auth_me():
+    """Returns active authenticated user or unauthenticated status."""
+    user = get_current_user(req=request)
+    if user:
+        return jsonify({"authenticated": True, "user": user.to_dict()})
+    return jsonify({"authenticated": False, "user": None, "error": "Not authenticated"}), 401
+
+
 @app.route("/api/auth/logout", methods=["POST"])
 def auth_logout():
-    """Clear session on logout."""
+    """Revokes active server-side session token and clears cookies."""
+    revoke_server_session(req=request)
     session.clear()
-    return jsonify({"success": True, "message": "Logged out successfully"})
+    resp = jsonify({"success": True, "message": "Logged out successfully"})
+    resp.delete_cookie(SESSION_COOKIE_NAME, path="/")
+    return resp
 
 
 @app.route("/api/auth/session", methods=["GET"])

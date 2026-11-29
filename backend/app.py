@@ -102,10 +102,10 @@ def auth_register_request_otp():
     email = (data.get("email") or "").strip().lower()
     full_name = (data.get("full_name") or data.get("name") or "").strip()
 
-    if not validate_email(email):
+    if not validate_institutional_email(email):
         return jsonify({
             "success": False,
-            "error": "Please enter a valid email address."
+            "error": f"Registration policy violation: Only institutional emails ending with '{ALLOWED_DOMAIN}' are permitted."
         }), 400
 
     if not full_name:
@@ -171,8 +171,8 @@ def auth_register_verify_otp():
     password = data.get("password") or ""
     full_name = (data.get("full_name") or data.get("name") or "").strip()
 
-    if not validate_email(email):
-        return jsonify({"success": False, "error": "Please enter a valid email address."}), 400
+    if not validate_institutional_email(email):
+        return jsonify({"success": False, "error": f"Registration policy violation: Only institutional emails ending with '{ALLOWED_DOMAIN}' are permitted."}), 400
 
     if len(otp) != 6 or not otp.isdigit():
         return jsonify({"success": False, "error": "Verification code must be exactly 6 digits."}), 400
@@ -265,8 +265,8 @@ def auth_register():
     password = data.get("password") or ""
     full_name = (data.get("full_name") or data.get("name") or "").strip()
 
-    if not validate_email(email):
-        return jsonify({"success": False, "error": "Please enter a valid email address."}), 400
+    if not validate_institutional_email(email):
+        return jsonify({"success": False, "error": f"Registration policy violation: Only institutional emails ending with '{ALLOWED_DOMAIN}' are permitted."}), 400
 
     if not full_name:
         return jsonify({"success": False, "error": "Please enter your full name."}), 400
@@ -336,6 +336,11 @@ def auth_login():
 
     # Database check (Users table)
     search_email = email if "@" in email else f"{email}{ALLOWED_DOMAIN}"
+    if not validate_institutional_email(search_email):
+        return jsonify({
+            "success": False,
+            "error": f"Access restricted: Only institutional accounts ending with '{ALLOWED_DOMAIN}' are authorized."
+        }), 403
     db_user = User.query.filter_by(email=search_email).first()
 
     if not db_user or db_user.password_hash.startswith("!disabled:") or not check_password_hash(db_user.password_hash, password):
@@ -493,8 +498,8 @@ def auth_send_otp():
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip().lower()
 
-    if not validate_email(email):
-        return jsonify({"success": False, "error": "Please enter a valid email address."}), 400
+    if not validate_institutional_email(email):
+        return jsonify({"success": False, "error": f"Registration policy violation: Only institutional emails ending with '{ALLOWED_DOMAIN}' are permitted."}), 400
 
     now_utc = datetime.utcnow()
     client_ip = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or (request.remote_addr or "client")

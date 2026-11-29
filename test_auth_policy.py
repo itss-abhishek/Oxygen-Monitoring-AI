@@ -344,17 +344,17 @@ def test_unified_send_and_verify_otp_new_and_existing_user(auth_client, monkeypa
     import backend.app as app_module
     monkeypatch.setattr(app_module, "send_resend_otp_email", lambda email, otp, **kwargs: (True, "sent"))
 
-    target_email = "newpatient@gmail.com"
+    target_email = "newpatient@iilm.edu"
     with app.app_context():
         EmailOTP.query.filter_by(email=target_email).delete()
         User.query.filter_by(email=target_email).delete()
         db.session.commit()
 
-    # 1. Invalid email check
-    res_bad = auth_client.post("/api/auth/send-otp", json={"email": "bad-email"})
+    # 1. Invalid email check (rejects non-institutional)
+    res_bad = auth_client.post("/api/auth/send-otp", json={"email": "bad@external.com"})
     assert res_bad.status_code == 400
 
-    # 2. Dispatch OTP
+    # 2. Dispatch OTP for authorized institutional email
     res_send = auth_client.post("/api/auth/send-otp", json={"email": target_email})
     assert res_send.status_code == 200
     assert res_send.get_json()["success"] is True
@@ -394,7 +394,7 @@ def test_passwordless_account_rejects_password_login(auth_client, monkeypatch):
     import backend.app as app_module
     monkeypatch.setattr(app_module, "send_resend_otp_email", lambda email, otp, **kwargs: (True, "sent"))
 
-    email = "nopassword@gmail.com"
+    email = "nopassword@iilm.edu"
     with app.app_context():
         EmailOTP.query.filter_by(email=email).delete()
         User.query.filter_by(email=email).delete()
@@ -421,7 +421,7 @@ def test_server_session_me_and_logout(auth_client, monkeypatch):
     import backend.app as app_module
     monkeypatch.setattr(app_module, "send_resend_otp_email", lambda email, otp, **kwargs: (True, "sent"))
 
-    email = "session_user@gmail.com"
+    email = "session_user@iilm.edu"
     with app.app_context():
         EmailOTP.query.filter_by(email=email).delete()
         User.query.filter_by(email=email).delete()
@@ -451,19 +451,20 @@ def test_server_session_me_and_logout(auth_client, monkeypatch):
 
 
 def test_direct_email_password_registration_and_login(auth_client):
-    """Test Rootsathi-style direct email and password registration and login without OTP."""
-    email = "rootsathi_user@gmail.com"
+    """Test institutional email and password registration and login without OTP."""
+    email = "rootsathi_user@iilm.edu"
     with app.app_context():
         User.query.filter_by(email=email).delete()
         db.session.commit()
 
-    # 1. Invalid email
-    res_bad_email = auth_client.post("/api/auth/register", json={
-        "full_name": "Test User",
-        "email": "not-an-email",
+    # 1. Non-institutional email rejected
+    res_external = auth_client.post("/api/auth/register", json={
+        "full_name": "External User",
+        "email": "external@gmail.com",
         "password": "Password123"
     })
-    assert res_bad_email.status_code == 400
+    assert res_external.status_code == 400
+    assert "@iilm.edu" in res_external.get_json()["error"]
 
     # 2. Too short password
     res_short_pw = auth_client.post("/api/auth/register", json={

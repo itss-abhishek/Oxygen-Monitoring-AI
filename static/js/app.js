@@ -407,6 +407,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    if (!email.endsWith('@iilm.edu')) {
+      if (loginErrorText) loginErrorText.textContent = 'Access restricted: Only institutional emails ending with @iilm.edu are authorized.';
+      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      return;
+    }
+
     if (password.length < 6) {
       if (loginErrorText) loginErrorText.textContent = 'Password must be at least 6 characters long.';
       if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
@@ -565,6 +571,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!email || !password) {
       if (loginErrorText) loginErrorText.textContent = 'Please enter both email and password.';
+      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      return;
+    }
+
+    const cleanEmail = email.includes('@') ? email.toLowerCase() : `${email.toLowerCase()}@iilm.edu`;
+    if (!cleanEmail.endsWith('@iilm.edu')) {
+      if (loginErrorText) loginErrorText.textContent = 'Access restricted: Only institutional accounts (@iilm.edu) are authorized.';
       if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
       return;
     }

@@ -97,15 +97,15 @@ def index():
 
 @app.route("/api/auth/register-request-otp", methods=["POST"])
 def auth_register_request_otp():
-    """Step 1: Request 6-digit OTP for institutional email self-registration."""
+    """Step 1: Request 6-digit OTP for email verification at signup time."""
     data = request.get_json() or {}
     email = (data.get("email") or "").strip().lower()
     full_name = (data.get("full_name") or data.get("name") or "").strip()
 
-    if not validate_institutional_email(email):
+    if not validate_email(email):
         return jsonify({
             "success": False,
-            "error": f"Registration policy violation: Only institutional emails ending with '{ALLOWED_DOMAIN}' are permitted."
+            "error": "Please enter a valid email address."
         }), 400
 
     if not full_name:
@@ -116,66 +116,69 @@ def auth_register_request_otp():
     if existing_user and existing_user.is_verified:
         return jsonify({
             "success": False,
-            "error": "An account with this institutional email already exists. Please sign in."
+            "error": "An account with this email already exists. Please sign in."
         }), 409
 
-    # Rate limiting: max 3 requests per 10 minutes per email
-    client_ip = request.remote_addr or "client"
-    if is_rate_limited("otp_request", f"{email}:{client_ip}", max_requests=3, window_seconds=600):
-        return jsonify({
-            "success": False,
-            "error": "Too many OTP requests. Please wait 10 minutes before requesting another verification code."
-        }), 429
+    # 60-second database-backed cooldown per email
+    recent_otp = EmailOTP.query.filter_by(email=email).order_by(EmailOTP.id.desc()).first()
+    if recent_otp and recent_otp.created_at:
+        elapsed = (datetime.utcnow() - recent_otp.created_at).total_seconds()
+        if elapsed < 60:
+            wait_sec = int(60 - elapsed)
+            return jsonify({
+                "success": False,
+                "error": f"Please wait {wait_sec}s before requesting a new code.",
+                "cooldown_seconds": wait_sec
+            }), 429
 
     # Invalidate previous unused OTPs for this email
     EmailOTP.query.filter_by(email=email, is_used=False).update({"is_used": True})
 
     otp_code = generate_secure_otp()
+    client_ip = request.remote_addr or "client"
     otp_record = EmailOTP(
         email=email,
-        otp_hash=hash_otp(otp_code, app.secret_key),
+        otp_hash=hash_otp_hmac(otp_code, app.secret_key),
         purpose="REGISTRATION",
         attempts=0,
+        ip_address=client_ip,
         created_at=datetime.utcnow(),
-        expires_at=datetime.utcnow() + timedelta(minutes=10),
+        expires_at=datetime.utcnow() + timedelta(minutes=5),
         is_used=False
     )
     db.session.add(otp_record)
     db.session.commit()
 
-    sent_via_smtp, smtp_msg = send_otp_email(email, otp_code, full_name)
+    # Dispatch via Resend transactional email (fallback to SMTP)
+    sent_resend, resend_msg = send_resend_otp_email(email, otp_code, is_new_user=True)
+    if not sent_resend:
+        send_otp_email(email, otp_code, full_name)
 
-    response_payload = {
+    return jsonify({
         "success": True,
         "email": email,
-        "sent_via_smtp": sent_via_smtp
-    }
-    if sent_via_smtp:
-        response_payload["message"] = f"A secure 6-digit verification code has been dispatched to {email}. Check inbox and spam."
-    else:
-        response_payload["message"] = f"SMTP not configured in Vercel. Code is {otp_code}."
-        response_payload["otp_fallback"] = otp_code
-
-    return jsonify(response_payload)
+        "message": f"A 6-digit verification code has been dispatched to {email}. Check your inbox.",
+        "cooldown_seconds": 60
+    })
 
 
 @app.route("/api/auth/register-verify-otp", methods=["POST"])
 def auth_register_verify_otp():
-    """Step 2: Verify 6-digit OTP and complete password setup (auto-assigns VIEWER role)."""
+    """Step 2: Verify 6-digit OTP and complete account registration."""
     data = request.get_json() or {}
     email = (data.get("email") or "").strip().lower()
     otp = (data.get("otp") or "").strip()
     password = data.get("password") or ""
     full_name = (data.get("full_name") or data.get("name") or "").strip()
 
-    if not validate_institutional_email(email):
-        return jsonify({"success": False, "error": f"Invalid email domain. Must end with '{ALLOWED_DOMAIN}'."}), 400
+    if not validate_email(email):
+        return jsonify({"success": False, "error": "Please enter a valid email address."}), 400
 
     if len(otp) != 6 or not otp.isdigit():
         return jsonify({"success": False, "error": "Verification code must be exactly 6 digits."}), 400
 
-    if len(password) < 8:
-        return jsonify({"success": False, "error": "Password must be at least 8 characters long."}), 400
+    if len(password) < 6:
+        return jsonify({"success": False, "error": "Password must be at least 6 characters long."}), 400
 
     # Retrieve latest active OTP for this email
     otp_record = EmailOTP.query.filter_by(email=email, is_used=False).order_by(EmailOTP.id.desc()).first()
@@ -187,7 +190,7 @@ def auth_register_verify_otp():
 
     otp_record.attempts += 1
 
-    if not verify_otp_hash(otp, otp_record.otp_hash, app.secret_key):
+    if not verify_otp_hmac(otp, otp_record.otp_hash, app.secret_key):
         if otp_record.attempts >= 5:
             otp_record.is_used = True
             db.session.commit()
@@ -205,7 +208,6 @@ def auth_register_verify_otp():
     # OTP is valid! Invalidate immediately (single-use policy)
     otp_record.is_used = True
 
-    # Policy 5 & 6: Assign VIEWER role automatically. No public admin registration or role selection.
     user = User.query.filter_by(email=email).first()
     hashed_pwd = generate_password_hash(password, method="scrypt")
 
@@ -216,30 +218,43 @@ def auth_register_verify_otp():
         user.status = "ACTIVE"
         if not user.role:
             user.role = "VIEWER"
+        user.last_login = datetime.utcnow()
     else:
         user = User(
             email=email,
-            full_name=full_name or "Institutional Staff Member",
+            full_name=full_name or "Staff Member",
             password_hash=hashed_pwd,
-            role="VIEWER",  # Strictly Viewer on self-registration
+            role="VIEWER",
             is_main_admin=False,
             is_verified=True,
             status="ACTIVE",
-            created_at=datetime.utcnow()
+            created_at=datetime.utcnow(),
+            last_login=datetime.utcnow()
         )
         db.session.add(user)
 
     db.session.commit()
 
-    # Establish session
+    token = create_server_session(user.id, req=request)
     session["user_id"] = user.id
     session["user"] = user.to_dict()
 
-    return jsonify({
+    resp = jsonify({
         "success": True,
-        "message": "Account successfully verified. Viewer role assigned.",
+        "message": f"Welcome, {user.full_name}! Email verified and account registered successfully.",
         "user": user.to_dict()
     })
+    is_prod = os.environ.get("FLASK_ENV") == "production" or bool(os.environ.get("VERCEL"))
+    resp.set_cookie(
+        SESSION_COOKIE_NAME,
+        token,
+        max_age=86400,
+        httponly=True,
+        secure=is_prod,
+        samesite="Lax",
+        path="/"
+    )
+    return resp, 201
 
 
 @app.route("/api/auth/register", methods=["POST"])

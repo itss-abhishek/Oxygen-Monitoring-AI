@@ -41,20 +41,19 @@ def test_domain_validator():
     assert validate_institutional_email(None) is False
 
 
-def test_registration_request_otp_rejects_non_iilm(auth_client):
-    """Requirement 1 & 2: Public registration rejects non-@iilm.edu emails."""
+def test_registration_request_otp_rejects_invalid_email(auth_client):
+    """Registration rejects invalid email format."""
     res = auth_client.post("/api/auth/register-request-otp", json={
-        "email": "intruder@external.com",
+        "email": "not-an-email",
         "full_name": "Intruder"
     })
     assert res.status_code == 400
     data = res.get_json()
     assert data["success"] is False
-    assert "@iilm.edu" in data["error"]
 
 
 def test_registration_request_otp_success_and_expiry(auth_client):
-    """Requirement 3 & 4: Secure 6-digit OTP created with 10-minute expiry."""
+    """Requirement 3 & 4: Secure 6-digit OTP created with 5-minute expiry."""
     with app.app_context():
         EmailOTP.query.filter_by(email="researcher@iilm.edu").delete()
         db.session.commit()
@@ -71,13 +70,13 @@ def test_registration_request_otp_success_and_expiry(auth_client):
         otp_rec = EmailOTP.query.filter_by(email="researcher@iilm.edu").order_by(EmailOTP.id.desc()).first()
         assert otp_rec is not None
         assert otp_rec.is_used is False
-        # Expiry is set to ~10 minutes in the future
         diff = (otp_rec.expires_at - otp_rec.created_at).total_seconds()
-        assert 590 <= diff <= 610
+        assert 290 <= diff <= 310
 
 
 def test_registration_verify_otp_assigns_viewer_role(auth_client):
     """Requirement 5 & 6: Verification assigns VIEWER role automatically; ignores client role override."""
+    from backend.auth import hash_otp_hmac
     with app.app_context():
         EmailOTP.query.filter_by(email="clinical.staff@iilm.edu").delete()
         User.query.filter_by(email="clinical.staff@iilm.edu").delete()
@@ -93,7 +92,7 @@ def test_registration_verify_otp_assigns_viewer_role(auth_client):
     with app.app_context():
         raw_otp = "842915"
         otp_rec = EmailOTP.query.filter_by(email="clinical.staff@iilm.edu").order_by(EmailOTP.id.desc()).first()
-        otp_rec.otp_hash = hash_otp(raw_otp, app.secret_key)
+        otp_rec.otp_hash = hash_otp_hmac(raw_otp, app.secret_key)
         db.session.commit()
 
     # Step 2: Submit verification with malicious attempt to request ADMIN role
@@ -104,7 +103,7 @@ def test_registration_verify_otp_assigns_viewer_role(auth_client):
         "full_name": "Staff Member",
         "role": "ADMIN"  # Malicious attempt
     })
-    assert res.status_code == 200
+    assert res.status_code == 201
     user_data = res.get_json()["user"]
     # Policy 5 & 6 enforced: role is strictly VIEWER
     assert user_data["role"] == "VIEWER"

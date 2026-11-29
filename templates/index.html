@@ -402,50 +402,87 @@
           </div>
         </form>
 
-        <!-- 2. DIRECT EMAIL & PASSWORD SIGN UP (Rootsathi Pattern, No OTP) -->
+        <!-- 2. SIGN UP WITH EMAIL VERIFICATION (OTP AT SIGNUP TIME) -->
         <form id="form-register" class="login-form" style="display: none;">
-          <div class="form-group">
-            <label for="input-reg-name">Full Name</label>
-            <div class="input-icon-wrap">
-              <i data-lucide="user" class="input-icon"></i>
-              <input type="text" id="input-reg-name" class="form-control" placeholder="Full Name" required autocomplete="name">
+          <!-- Step A: Enter Details -->
+          <div id="register-step-1">
+            <div class="form-group">
+              <label for="input-reg-name">Full Name</label>
+              <div class="input-icon-wrap">
+                <i data-lucide="user" class="input-icon"></i>
+                <input type="text" id="input-reg-name" class="form-control" placeholder="Full Name" required autocomplete="name">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="input-reg-email">Email Address</label>
+              <div class="input-icon-wrap">
+                <i data-lucide="mail" class="input-icon"></i>
+                <input type="email" id="input-reg-email" class="form-control" placeholder="you@gmail.com or name@iilm.edu" required autocomplete="email">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="input-reg-password">Password <span style="font-size: 0.75rem; color: var(--text-muted);">(min 6 chars)</span></label>
+              <div class="input-icon-wrap">
+                <i data-lucide="lock" class="input-icon"></i>
+                <input type="password" id="input-reg-password" class="form-control" placeholder="••••••••" minlength="6" required autocomplete="new-password">
+                <button type="button" class="btn-pwd-toggle" id="btn-toggle-reg-pwd" title="Show or hide password" aria-label="Toggle password visibility">
+                  <i data-lucide="eye" id="icon-reg-pwd-eye"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="input-reg-confirm-password">Confirm Password</label>
+              <div class="input-icon-wrap">
+                <i data-lucide="shield-check" class="input-icon"></i>
+                <input type="password" id="input-reg-confirm-password" class="form-control" placeholder="••••••••" minlength="6" required autocomplete="new-password">
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-block" id="btn-reg-send-code">
+              <span id="reg-send-btn-text">Send Verification Code</span>
+              <span class="spinner-sm" id="reg-send-spinner" style="display:none;"></span>
+            </button>
+
+            <div class="auth-switch-prompt">
+              Already have an account? <button type="button" id="link-to-signin-1" class="btn-link-action">Sign In</button>
             </div>
           </div>
 
-          <div class="form-group">
-            <label for="input-reg-email">Email Address</label>
-            <div class="input-icon-wrap">
-              <i data-lucide="mail" class="input-icon"></i>
-              <input type="email" id="input-reg-email" class="form-control" placeholder="you@gmail.com or name@iilm.edu" required autocomplete="email">
+          <!-- Step B: Verify Email OTP -->
+          <div id="register-step-2" style="display: none;">
+            <div class="alert-box alert-info" id="reg-verify-banner" style="margin-bottom: 14px; font-size: 0.8rem; padding: 10px; border-radius: 6px; background: rgba(13, 148, 136, 0.15); border: 1px solid rgba(13, 148, 136, 0.3); color: #2dd4bf;">
+              <i data-lucide="info" style="width: 14px; height: 14px; display: inline-block; vertical-align: middle;"></i>
+              <span id="reg-verify-banner-text">Verification code sent to your email. Expires in 5 minutes.</span>
             </div>
-          </div>
 
-          <div class="form-group">
-            <label for="input-reg-password">Password <span style="font-size: 0.75rem; color: var(--text-muted);">(min 6 chars)</span></label>
-            <div class="input-icon-wrap">
-              <i data-lucide="lock" class="input-icon"></i>
-              <input type="password" id="input-reg-password" class="form-control" placeholder="••••••••" minlength="6" required autocomplete="new-password">
-              <button type="button" class="btn-pwd-toggle" id="btn-toggle-reg-pwd" title="Show or hide password" aria-label="Toggle password visibility">
-                <i data-lucide="eye" id="icon-reg-pwd-eye"></i>
+            <div class="form-group">
+              <label for="input-reg-otp">6-Digit Verification Code</label>
+              <div class="input-icon-wrap">
+                <i data-lucide="key" class="input-icon"></i>
+                <input type="text" id="input-reg-otp" class="form-control" placeholder="••••••" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code">
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 8px;">
+              <button type="button" class="btn btn-secondary" id="btn-reg-back" style="flex: 1;">Back</button>
+              <button type="submit" class="btn btn-primary" id="btn-register-submit" style="flex: 2;">
+                <span id="register-btn-text">Verify &amp; Register</span>
+                <span class="spinner-sm" id="register-spinner" style="display:none;"></span>
               </button>
             </div>
-          </div>
 
-          <div class="form-group">
-            <label for="input-reg-confirm-password">Confirm Password</label>
-            <div class="input-icon-wrap">
-              <i data-lucide="shield-check" class="input-icon"></i>
-              <input type="password" id="input-reg-confirm-password" class="form-control" placeholder="••••••••" minlength="6" required autocomplete="new-password">
+            <div style="text-align: center; margin-top: 12px;">
+              <button type="button" id="btn-reg-resend" class="btn-link-action" style="font-size: 0.8rem;" disabled>
+                Resend code in <span id="reg-resend-countdown">60</span>s
+              </button>
             </div>
-          </div>
 
-          <button type="submit" class="btn btn-primary btn-block" id="btn-register-submit">
-            <span id="register-btn-text">Create Account &amp; Sign In</span>
-            <span class="spinner-sm" id="register-spinner" style="display:none;"></span>
-          </button>
-
-          <div class="auth-switch-prompt">
-            Already have an account? <button type="button" id="link-to-signin-1" class="btn-link-action">Sign In</button>
+            <div class="auth-switch-prompt">
+              Already have an account? <button type="button" id="link-to-signin-2" class="btn-link-action">Sign In</button>
+            </div>
           </div>
         </form>
       </div>

@@ -71,7 +71,8 @@ init_db(app)
 def handle_exception(e):
     import traceback
     traceback.print_exc()
-    return jsonify({"success": False, "error": str(e)}), 500
+    code = getattr(e, "code", 500)
+    return jsonify({"success": False, "error": str(e), "requested_path": request.path}), code
 
 @app.route("/")
 @app.route("/api")
@@ -1146,6 +1147,12 @@ def auto_hardware_serial_worker():
         except Exception:
             hardware_bridge_state["status"] = "disconnected"
             time.sleep(1.5)
+
+@app.route("/<path:path>")
+def catch_all_views(path):
+    if path.startswith("api/") and not path.startswith("api/index"):
+        return jsonify({"success": False, "error": f"API endpoint /{path} not found"}), 404
+    return render_template("index.html")
 
 # Start background auto-hardware serial worker (disabled in serverless environments like Vercel)
 if not os.environ.get("VERCEL"):

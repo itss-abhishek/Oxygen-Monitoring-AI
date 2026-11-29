@@ -362,15 +362,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('link-to-signin-1')?.addEventListener('click', switchToSignIn);
   document.getElementById('link-to-signin-2')?.addEventListener('click', switchToSignIn);
 
-  // 1-Click Demo Credentials Auto-Fill
-  document.getElementById('btn-quick-fill-admin')?.addEventListener('click', () => {
-    if (loginEmailInput) loginEmailInput.value = 'admin@iilm.edu';
-    if (loginPwdInput) loginPwdInput.value = 'Admin@IILM2026';
-    if (loginOtpEmailInput) loginOtpEmailInput.value = 'admin@iilm.edu';
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-    showToast('Admin demo credentials populated!');
-  });
-
   // Sign In Sub-tabs (Password vs Email OTP)
   const subtabLoginPassword = document.getElementById('subtab-login-password');
   const subtabLoginOtp = document.getElementById('subtab-login-otp');
@@ -431,14 +422,10 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast(res.message);
         if (loginOtpStep1) loginOtpStep1.style.display = 'none';
         if (loginOtpStep2) loginOtpStep2.style.display = 'block';
-        if (res.dev_otp) {
-          if (loginOtpCodeInput) loginOtpCodeInput.value = res.dev_otp;
-          if (loginOtpBannerText) {
-            loginOtpBannerText.innerHTML = `Dev Mode (SMTP Offline): Login OTP is <strong>${res.dev_otp}</strong> (auto-filled).`;
-          }
-        } else if (loginOtpBannerText) {
+        if (loginOtpBannerText) {
           loginOtpBannerText.textContent = `Verification OTP dispatched to ${email}. Code expires in 10 minutes.`;
         }
+        if (loginOtpCodeInput) loginOtpCodeInput.value = '';
         loginOtpCodeInput?.focus();
       } else {
         if (loginErrorText) loginErrorText.textContent = res.error || 'Failed to dispatch login verification code.';
@@ -527,14 +514,10 @@ document.addEventListener('DOMContentLoaded', () => {
         regStep1.style.display = 'none';
         regStep2.style.display = 'block';
         const bannerText = document.getElementById('reg-step2-banner-text');
-        if (res.dev_otp) {
-          regOtpInput.value = res.dev_otp;
-          if (bannerText) {
-            bannerText.innerHTML = `Dev Mode (SMTP Offline): Your OTP is <strong>${res.dev_otp}</strong> (auto-filled below).`;
-          }
-        } else if (bannerText) {
+        if (bannerText) {
           bannerText.textContent = `Verification OTP dispatched to ${email}. Code expires in 10 minutes.`;
         }
+        if (regOtpInput) regOtpInput.value = '';
         regOtpInput.focus();
       } else {
         if (loginErrorText) loginErrorText.textContent = res.error || 'Failed to dispatch verification code.';

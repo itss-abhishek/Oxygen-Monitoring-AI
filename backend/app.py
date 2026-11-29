@@ -140,14 +140,9 @@ def auth_register_request_otp():
     response_payload = {
         "success": True,
         "email": email,
-        "sent_via_smtp": sent_via_smtp
+        "sent_via_smtp": sent_via_smtp,
+        "message": f"A secure 6-digit verification code has been dispatched to {email}. Valid for 10 minutes."
     }
-    if sent_via_smtp:
-        response_payload["message"] = f"A secure 6-digit verification code has been dispatched to {email}. Valid for 10 minutes."
-    else:
-        response_payload["message"] = f"SMTP offline: verification code is {otp_code}."
-        response_payload["dev_otp"] = otp_code
-
     return jsonify(response_payload)
 
 
@@ -324,14 +319,9 @@ def auth_login_request_otp():
     response_payload = {
         "success": True,
         "email": search_email,
-        "sent_via_smtp": sent_via_smtp
+        "sent_via_smtp": sent_via_smtp,
+        "message": f"A 6-digit login verification code has been dispatched to {search_email}. Valid for 10 minutes."
     }
-    if sent_via_smtp:
-        response_payload["message"] = f"A 6-digit login verification code has been dispatched to {search_email}."
-    else:
-        response_payload["message"] = f"SMTP offline: your login OTP is {otp_code}."
-        response_payload["dev_otp"] = otp_code
-
     return jsonify(response_payload)
 
 

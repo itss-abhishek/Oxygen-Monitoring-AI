@@ -313,7 +313,11 @@ def test_login_with_email_otp(auth_client):
     data = res_req.get_json()
     assert data["success"] is True
 
-    # Retrieve dispatched OTP from DB
+    # Ensure no leaked dev_otp in API response
+    assert "dev_otp" not in data
+
+    # Retrieve dispatched OTP from DB and set known test hash
+    raw_otp = "654321"
     with app.app_context():
         otp_rec = EmailOTP.query.filter_by(
             email="admin@iilm.edu",
@@ -321,14 +325,14 @@ def test_login_with_email_otp(auth_client):
             is_used=False
         ).order_by(EmailOTP.id.desc()).first()
         assert otp_rec is not None
+        otp_rec.otp_hash = hash_otp(raw_otp, app.secret_key)
+        db.session.commit()
 
-    otp_val = data.get("dev_otp")
-    if otp_val:
-        res_verify = auth_client.post(
-            "/api/auth/login-verify-otp",
-            json={"email": "admin@iilm.edu", "otp": otp_val}
-        )
-        assert res_verify.status_code == 200
-        assert res_verify.get_json()["success"] is True
-        assert res_verify.get_json()["user"]["role"] == "MAIN_ADMIN"
+    res_verify = auth_client.post(
+        "/api/auth/login-verify-otp",
+        json={"email": "admin@iilm.edu", "otp": raw_otp}
+    )
+    assert res_verify.status_code == 200
+    assert res_verify.get_json()["success"] is True
+    assert res_verify.get_json()["user"]["role"] == "MAIN_ADMIN"
 

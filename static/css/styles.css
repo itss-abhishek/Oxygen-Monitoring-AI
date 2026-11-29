@@ -3119,6 +3119,148 @@ body {
   margin-bottom: 18px;
 }
 
+.auth-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0 20px 0;
+  background: #f1f5f9;
+  padding: 4px;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid #e2e8f0;
+}
+
+.dark .auth-tabs {
+  background: rgba(15, 23, 42, 0.7);
+  border-color: #334155;
+}
+
+.auth-tab-btn {
+  flex: 1;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #64748b;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+.auth-tab-btn:hover {
+  color: #0f172a;
+}
+
+.dark .auth-tab-btn:hover {
+  color: #f8fafc;
+}
+
+.auth-tab-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.dark .auth-tab-btn.active {
+  background: #0d9488;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.demo-credentials-card {
+  margin-top: 20px;
+  padding: 14px 16px;
+  background: rgba(13, 148, 136, 0.06);
+  border: 1px dashed rgba(13, 148, 136, 0.35);
+  border-radius: var(--radius-md, 8px);
+}
+
+.dark .demo-credentials-card {
+  background: rgba(13, 148, 136, 0.12);
+  border-color: rgba(13, 148, 136, 0.45);
+}
+
+.demo-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.demo-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #0d9488;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-demo-fill {
+  padding: 3px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #0d9488;
+  color: #ffffff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.btn-demo-fill:hover {
+  background: #0f766e;
+}
+
+.demo-card-body {
+  font-size: 0.82rem;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.demo-card-body code {
+  background: rgba(0, 0, 0, 0.05);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: monospace;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.dark .demo-card-body code {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f1f5f9;
+}
+
+.auth-switch-prompt {
+  text-align: center;
+  margin-top: 18px;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
+.btn-link-action {
+  background: transparent;
+  border: none;
+  color: #0d9488;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 4px;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  transition: color 0.15s ease;
+}
+
+.btn-link-action:hover {
+  color: #0f766e;
+}
+
 .input-icon-wrap {
   position: relative;
   display: flex;

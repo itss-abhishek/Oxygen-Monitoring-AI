@@ -364,9 +364,9 @@
         </div>
 
         <!-- Auth Mode Toggle Tabs -->
-        <div class="auth-tabs" style="display: flex; gap: 8px; margin: 12px 0 18px 0; background: rgba(15, 23, 42, 0.5); padding: 4px; border-radius: 8px; border: 1px solid var(--border-color);">
-          <button type="button" class="btn-pill active" id="tab-btn-signin" style="flex: 1; text-align: center; justify-content: center;">Sign In</button>
-          <button type="button" class="btn-pill" id="tab-btn-register" style="flex: 1; text-align: center; justify-content: center;">Self-Register (@iilm.edu)</button>
+        <div class="auth-tabs" id="auth-tabs">
+          <button type="button" class="auth-tab-btn active" id="tab-btn-signin">Sign In</button>
+          <button type="button" class="auth-tab-btn" id="tab-btn-register">Self-Register (@iilm.edu)</button>
         </div>
 
         <form id="form-login" class="login-form">
@@ -393,6 +393,22 @@
             <span id="login-btn-text">Sign In to Dashboard</span>
             <span class="spinner-sm" id="login-spinner" style="display:none;"></span>
           </button>
+
+          <!-- 1-Click Demo Credentials Quick Fill -->
+          <div class="demo-credentials-card" id="demo-credentials-card">
+            <div class="demo-card-top">
+              <span class="demo-tag"><i data-lucide="zap" style="width: 14px; height: 14px; display: inline-block;"></i> Quick Demo Login</span>
+              <button type="button" id="btn-quick-fill-admin" class="btn-demo-fill">Auto-Fill Admin</button>
+            </div>
+            <div class="demo-card-body">
+              <div><span class="text-muted">Email:</span> <code>admin@iilm.edu</code></div>
+              <div><span class="text-muted">Password:</span> <code>Admin@IILM2026</code></div>
+            </div>
+          </div>
+
+          <div class="auth-switch-prompt">
+            Don't have an account? <button type="button" id="link-to-register" class="btn-link-action">Self-Register (@iilm.edu)</button>
+          </div>
         </form>
 
         <!-- SELF REGISTRATION FORM (@iilm.edu) -->
@@ -418,6 +434,10 @@
               <span id="send-otp-btn-text">Send 6-Digit OTP</span>
               <span class="spinner-sm" id="send-otp-spinner" style="display:none;"></span>
             </button>
+
+            <div class="auth-switch-prompt">
+              Already have an account? <button type="button" id="link-to-signin-1" class="btn-link-action">Sign In</button>
+            </div>
           </div>
 
           <div id="register-step-2" style="display: none;">
@@ -439,6 +459,9 @@
               <div class="input-icon-wrap">
                 <i data-lucide="lock" class="input-icon"></i>
                 <input type="password" id="input-reg-password" class="form-control" placeholder="••••••••" minlength="8">
+                <button type="button" class="btn-pwd-toggle" id="btn-toggle-reg-pwd" title="Show or hide password" aria-label="Toggle password visibility">
+                  <i data-lucide="eye" id="icon-reg-pwd-eye"></i>
+                </button>
               </div>
             </div>
 
@@ -448,6 +471,10 @@
                 <span id="verify-btn-text">Verify &amp; Register</span>
                 <span class="spinner-sm" id="verify-spinner" style="display:none;"></span>
               </button>
+            </div>
+
+            <div class="auth-switch-prompt">
+              Already have an account? <button type="button" id="link-to-signin-2" class="btn-link-action">Sign In</button>
             </div>
           </div>
         </form>

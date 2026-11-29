@@ -335,23 +335,39 @@ document.addEventListener('DOMContentLoaded', () => {
   const verifySpinner = document.getElementById('verify-spinner');
   const btnBackToStep1 = document.getElementById('btn-back-to-step1');
 
-  // Auth Mode Tabs switching
-  tabBtnSignIn?.addEventListener('click', () => {
-    tabBtnSignIn.classList.add('active');
-    tabBtnRegister.classList.remove('active');
-    loginForm.style.display = 'block';
-    registerForm.style.display = 'none';
+  // Auth Mode Tabs switching & Prompt Links
+  function switchToSignIn() {
+    tabBtnSignIn?.classList.add('active');
+    tabBtnRegister?.classList.remove('active');
+    if (loginForm) loginForm.style.display = 'block';
+    if (registerForm) registerForm.style.display = 'none';
     if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-  });
+    if (window.lucide) lucide.createIcons();
+  }
 
-  tabBtnRegister?.addEventListener('click', () => {
-    tabBtnRegister.classList.add('active');
-    tabBtnSignIn.classList.remove('active');
-    loginForm.style.display = 'none';
-    registerForm.style.display = 'block';
-    regStep1.style.display = 'block';
-    regStep2.style.display = 'none';
+  function switchToRegister() {
+    tabBtnRegister?.classList.add('active');
+    tabBtnSignIn?.classList.remove('active');
+    if (loginForm) loginForm.style.display = 'none';
+    if (registerForm) registerForm.style.display = 'block';
+    if (regStep1) regStep1.style.display = 'block';
+    if (regStep2) regStep2.style.display = 'none';
     if (loginErrorBanner) loginErrorBanner.style.display = 'none';
+    if (window.lucide) lucide.createIcons();
+  }
+
+  tabBtnSignIn?.addEventListener('click', switchToSignIn);
+  tabBtnRegister?.addEventListener('click', switchToRegister);
+  document.getElementById('link-to-register')?.addEventListener('click', switchToRegister);
+  document.getElementById('link-to-signin-1')?.addEventListener('click', switchToSignIn);
+  document.getElementById('link-to-signin-2')?.addEventListener('click', switchToSignIn);
+
+  // 1-Click Demo Credentials Auto-Fill
+  document.getElementById('btn-quick-fill-admin')?.addEventListener('click', () => {
+    if (loginEmailInput) loginEmailInput.value = 'admin@iilm.edu';
+    if (loginPwdInput) loginPwdInput.value = 'Admin@IILM2026';
+    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
+    showToast('Admin demo credentials populated!');
   });
 
   // Step 1: Send OTP
@@ -464,7 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showScreen('screen-home');
   });
 
-  // Show/Hide password toggle
+  // Show/Hide password toggle (Sign In)
   pwdToggleBtn?.addEventListener('click', () => {
     if (loginPwdInput.type === 'password') {
       loginPwdInput.type = 'text';
@@ -472,6 +488,21 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       loginPwdInput.type = 'password';
       pwdEyeIcon?.setAttribute('data-lucide', 'eye');
+    }
+    if (window.lucide) lucide.createIcons();
+  });
+
+  // Show/Hide password toggle (Register)
+  const regPwdToggleBtn = document.getElementById('btn-toggle-reg-pwd');
+  const regPwdEyeIcon = document.getElementById('icon-reg-pwd-eye');
+  regPwdToggleBtn?.addEventListener('click', () => {
+    if (!regPwdInput) return;
+    if (regPwdInput.type === 'password') {
+      regPwdInput.type = 'text';
+      regPwdEyeIcon?.setAttribute('data-lucide', 'eye-off');
+    } else {
+      regPwdInput.type = 'password';
+      regPwdEyeIcon?.setAttribute('data-lucide', 'eye');
     }
     if (window.lucide) lucide.createIcons();
   });

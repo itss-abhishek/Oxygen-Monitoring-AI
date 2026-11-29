@@ -423,9 +423,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (loginOtpStep1) loginOtpStep1.style.display = 'none';
         if (loginOtpStep2) loginOtpStep2.style.display = 'block';
         if (loginOtpBannerText) {
-          loginOtpBannerText.textContent = `Verification OTP dispatched to ${email}. Code expires in 10 minutes.`;
+          if (res.sent_via_smtp) {
+            loginOtpBannerText.textContent = `Verification OTP dispatched to ${email}. Check your inbox/spam folder.`;
+          } else if (res.otp_fallback) {
+            loginOtpBannerText.innerHTML = `⚠️ <strong>SMTP not configured in Vercel</strong>: Your code is <strong style="font-size: 1.15rem; color: #f59e0b; text-decoration: underline;">${res.otp_fallback}</strong>.`;
+          }
         }
-        if (loginOtpCodeInput) loginOtpCodeInput.value = '';
+        if (loginOtpCodeInput) loginOtpCodeInput.value = res.otp_fallback || '';
         loginOtpCodeInput?.focus();
       } else {
         if (loginErrorText) loginErrorText.textContent = res.error || 'Failed to dispatch login verification code.';
@@ -515,9 +519,13 @@ document.addEventListener('DOMContentLoaded', () => {
         regStep2.style.display = 'block';
         const bannerText = document.getElementById('reg-step2-banner-text');
         if (bannerText) {
-          bannerText.textContent = `Verification OTP dispatched to ${email}. Code expires in 10 minutes.`;
+          if (res.sent_via_smtp) {
+            bannerText.textContent = `Verification code dispatched to ${email}. Check your inbox/spam folder.`;
+          } else if (res.otp_fallback) {
+            bannerText.innerHTML = `⚠️ <strong>SMTP not configured in Vercel</strong>: Your code is <strong style="font-size: 1.15rem; color: #f59e0b; text-decoration: underline;">${res.otp_fallback}</strong>.`;
+          }
         }
-        if (regOtpInput) regOtpInput.value = '';
+        if (regOtpInput) regOtpInput.value = res.otp_fallback || '';
         regOtpInput.focus();
       } else {
         if (loginErrorText) loginErrorText.textContent = res.error || 'Failed to dispatch verification code.';

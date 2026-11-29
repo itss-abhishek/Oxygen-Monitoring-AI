@@ -140,9 +140,14 @@ def auth_register_request_otp():
     response_payload = {
         "success": True,
         "email": email,
-        "sent_via_smtp": sent_via_smtp,
-        "message": f"A secure 6-digit verification code has been dispatched to {email}. Valid for 10 minutes."
+        "sent_via_smtp": sent_via_smtp
     }
+    if sent_via_smtp:
+        response_payload["message"] = f"A secure 6-digit verification code has been dispatched to {email}. Check inbox and spam."
+    else:
+        response_payload["message"] = f"SMTP not configured in Vercel. Code is {otp_code}."
+        response_payload["otp_fallback"] = otp_code
+
     return jsonify(response_payload)
 
 
@@ -319,9 +324,14 @@ def auth_login_request_otp():
     response_payload = {
         "success": True,
         "email": search_email,
-        "sent_via_smtp": sent_via_smtp,
-        "message": f"A 6-digit login verification code has been dispatched to {search_email}. Valid for 10 minutes."
+        "sent_via_smtp": sent_via_smtp
     }
+    if sent_via_smtp:
+        response_payload["message"] = f"A 6-digit login verification code has been dispatched to {search_email}. Check inbox and spam."
+    else:
+        response_payload["message"] = f"SMTP not configured in Vercel. Code is {otp_code}."
+        response_payload["otp_fallback"] = otp_code
+
     return jsonify(response_payload)
 
 

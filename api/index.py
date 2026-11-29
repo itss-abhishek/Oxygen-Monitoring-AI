@@ -15,7 +15,7 @@ try:
     class VercelPathMiddleware:
         """
         WSGI middleware that restores the real request path when Vercel rewrites
-        forward requests to /api/index.py or /api/index instead of the actual user URL.
+        forward requests to /api/index instead of the actual user URL.
         """
         def __init__(self, wsgi_app):
             self.wsgi_app = wsgi_app
@@ -26,7 +26,7 @@ try:
                 environ["PATH_INFO"] = matched.split("?")[0]
             else:
                 p = environ.get("PATH_INFO", "")
-                if p in ("/api/index.py", "/api/index", "/api/"):
+                if p in ("/api/index.py", "/api/index", "/api", "/api/"):
                     environ["PATH_INFO"] = "/"
                 elif p.startswith("/api/index.py/"):
                     environ["PATH_INFO"] = p[len("/api/index.py"):]

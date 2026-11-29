@@ -74,6 +74,7 @@ def handle_exception(e):
     return jsonify({"success": False, "error": str(e)}), 500
 
 @app.route("/")
+@app.route("/api")
 @app.route("/api/index")
 @app.route("/api/index.py")
 def index():

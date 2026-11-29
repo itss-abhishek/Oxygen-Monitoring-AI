@@ -1,13 +1,16 @@
 {
-  "version": 2,
   "functions": {
     "api/index.py": {
-      "includeFiles": "templates/**,static/**,backend/**"
+      "includeFiles": [
+        "templates/**",
+        "static/**",
+        "backend/**"
+      ]
     }
   },
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!static/).*)",
       "destination": "/api/index"
     }
   ]

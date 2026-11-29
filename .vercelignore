@@ -1,0 +1,13 @@
+# Ignore local execution scripts and tests from Vercel Serverless Function packaging
+server.py
+serial_bridge.py
+simulation.py
+test_*.py
+*.db
+*.sqlite3
+.env
+.env.*
+*.pptx
+*.pdf
+*.png
+esp32_firmware/

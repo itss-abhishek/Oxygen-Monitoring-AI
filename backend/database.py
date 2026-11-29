@@ -12,7 +12,7 @@ from backend.models import db, Cylinder, Telemetry, Alert, User
 
 # Base project path where oxygen_monitoring.db resides
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if os.environ.get("VERCEL"):
+if os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME") or not os.access(BASE_DIR, os.W_OK):
     DB_PATH = os.path.join(tempfile.gettempdir(), "oxygen_monitoring.db")
 else:
     DB_PATH = os.path.join(BASE_DIR, "oxygen_monitoring.db")

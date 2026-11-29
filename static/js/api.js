@@ -125,6 +125,15 @@ const OxyAPI = {
     return res.json();
   },
 
+  async register(fullName, email, password) {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ full_name: fullName, email, password })
+    });
+    return res.json();
+  },
+
   async requestLoginOtp(email) {
     const res = await fetch('/api/auth/login-request-otp', {
       method: 'POST',

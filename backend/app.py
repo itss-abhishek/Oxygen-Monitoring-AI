@@ -242,9 +242,68 @@ def auth_register_verify_otp():
     })
 
 
+@app.route("/api/auth/register", methods=["POST"])
+def auth_register():
+    """Direct Email and Password Registration (Rootsathi pattern, no OTP required)."""
+    data = request.get_json() or {}
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
+    full_name = (data.get("full_name") or data.get("name") or "").strip()
+
+    if not validate_email(email):
+        return jsonify({"success": False, "error": "Please enter a valid email address."}), 400
+
+    if not full_name:
+        return jsonify({"success": False, "error": "Please enter your full name."}), 400
+
+    if len(password) < 6:
+        return jsonify({"success": False, "error": "Password must be at least 6 characters long."}), 400
+
+    # Check if user already exists
+    existing = User.query.filter_by(email=email).first()
+    if existing:
+        return jsonify({"success": False, "error": "An account with this email already exists. Please sign in."}), 409
+
+    hashed_pw = generate_password_hash(password, method="scrypt")
+    user = User(
+        email=email,
+        full_name=full_name,
+        password_hash=hashed_pw,
+        role="VIEWER",
+        is_main_admin=False,
+        is_verified=True,
+        status="ACTIVE",
+        created_at=datetime.utcnow(),
+        last_login=datetime.utcnow()
+    )
+    db.session.add(user)
+    db.session.commit()
+
+    token = create_server_session(user.id, req=request)
+    session["user_id"] = user.id
+    session["user"] = user.to_dict()
+
+    resp = jsonify({
+        "success": True,
+        "message": f"Welcome, {user.full_name}! Account created successfully.",
+        "user": user.to_dict()
+    })
+    is_prod = os.environ.get("FLASK_ENV") == "production" or bool(os.environ.get("VERCEL"))
+    resp.set_cookie(
+        SESSION_COOKIE_NAME,
+        token,
+        max_age=86400,
+        httponly=True,
+        secure=is_prod,
+        samesite="Lax",
+        path="/"
+    )
+    return resp, 201
+
+
 @app.route("/api/auth/login", methods=["POST"])
 def auth_login():
-    """Authenticate institutional staff member or demo user."""
+    """Direct Email and Password Login (Rootsathi pattern, no OTP required)."""
     data = request.get_json() or {}
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
@@ -267,11 +326,11 @@ def auth_login():
     if not db_user or db_user.password_hash.startswith("!disabled:") or not check_password_hash(db_user.password_hash, password):
         return jsonify({"success": False, "error": "Invalid email or password."}), 401
 
-    if not db_user.is_verified:
-        return jsonify({"success": False, "error": "Account pending verification. Please verify your OTP."}), 401
-
     if db_user.status == "SUSPENDED":
         return jsonify({"success": False, "error": "Account suspended. Please contact the Main Administrator."}), 403
+
+    if not db_user.is_verified:
+        db_user.is_verified = True
 
     db_user.last_login = datetime.utcnow()
     db.session.commit()

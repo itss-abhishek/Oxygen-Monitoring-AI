@@ -451,3 +451,63 @@ def test_server_session_me_and_logout(auth_client, monkeypatch):
     assert res_me_after.status_code == 401
 
 
+def test_direct_email_password_registration_and_login(auth_client):
+    """Test Rootsathi-style direct email and password registration and login without OTP."""
+    email = "rootsathi_user@gmail.com"
+    with app.app_context():
+        User.query.filter_by(email=email).delete()
+        db.session.commit()
+
+    # 1. Invalid email
+    res_bad_email = auth_client.post("/api/auth/register", json={
+        "full_name": "Test User",
+        "email": "not-an-email",
+        "password": "Password123"
+    })
+    assert res_bad_email.status_code == 400
+
+    # 2. Too short password
+    res_short_pw = auth_client.post("/api/auth/register", json={
+        "full_name": "Test User",
+        "email": email,
+        "password": "123"
+    })
+    assert res_short_pw.status_code == 400
+
+    # 3. Successful direct registration
+    res_reg = auth_client.post("/api/auth/register", json={
+        "full_name": "Dr. Rootsathi",
+        "email": email,
+        "password": "SecurePassword123"
+    })
+    assert res_reg.status_code == 201
+    assert res_reg.get_json()["success"] is True
+    assert res_reg.get_json()["user"]["email"] == email
+    assert res_reg.get_json()["user"]["role"] == "VIEWER"
+
+    # 4. Duplicate registration rejected
+    res_dup = auth_client.post("/api/auth/register", json={
+        "full_name": "Dr. Rootsathi",
+        "email": email,
+        "password": "SecurePassword123"
+    })
+    assert res_dup.status_code == 409
+
+    # 5. Direct login with correct credentials
+    res_login = auth_client.post("/api/auth/login", json={
+        "email": email,
+        "password": "SecurePassword123"
+    })
+    assert res_login.status_code == 200
+    assert res_login.get_json()["success"] is True
+    assert res_login.get_json()["user"]["email"] == email
+
+    # 6. Direct login with wrong password rejected
+    res_wrong = auth_client.post("/api/auth/login", json={
+        "email": email,
+        "password": "WrongPassword"
+    })
+    assert res_wrong.status_code == 401
+
+
+

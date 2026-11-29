@@ -321,19 +321,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // Registration Elements
   const tabBtnSignIn = document.getElementById('tab-btn-signin');
   const tabBtnRegister = document.getElementById('tab-btn-register');
-  const regStep1 = document.getElementById('register-step-1');
-  const regStep2 = document.getElementById('register-step-2');
   const regNameInput = document.getElementById('input-reg-name');
   const regEmailInput = document.getElementById('input-reg-email');
-  const regOtpInput = document.getElementById('input-reg-otp');
   const regPwdInput = document.getElementById('input-reg-password');
-  const btnSendOtp = document.getElementById('btn-send-otp');
-  const sendOtpBtnText = document.getElementById('send-otp-btn-text');
-  const sendOtpSpinner = document.getElementById('send-otp-spinner');
-  const btnVerifySubmit = document.getElementById('btn-verify-submit');
-  const verifyBtnText = document.getElementById('verify-btn-text');
-  const verifySpinner = document.getElementById('verify-spinner');
-  const btnBackToStep1 = document.getElementById('btn-back-to-step1');
+  const regConfirmPwdInput = document.getElementById('input-reg-confirm-password');
+  const btnRegisterSubmit = document.getElementById('btn-register-submit');
+  const registerBtnText = document.getElementById('register-btn-text');
+  const registerSpinner = document.getElementById('register-spinner');
 
   // Auth Mode Tabs switching & Prompt Links
   function switchToSignIn() {
@@ -350,8 +344,6 @@ document.addEventListener('DOMContentLoaded', () => {
     tabBtnSignIn?.classList.remove('active');
     if (loginForm) loginForm.style.display = 'none';
     if (registerForm) registerForm.style.display = 'block';
-    if (regStep1) regStep1.style.display = 'block';
-    if (regStep2) regStep2.style.display = 'none';
     if (loginErrorBanner) loginErrorBanner.style.display = 'none';
     if (window.lucide) lucide.createIcons();
   }
@@ -360,290 +352,63 @@ document.addEventListener('DOMContentLoaded', () => {
   tabBtnRegister?.addEventListener('click', switchToRegister);
   document.getElementById('link-to-register')?.addEventListener('click', switchToRegister);
   document.getElementById('link-to-signin-1')?.addEventListener('click', switchToSignIn);
-  document.getElementById('link-to-signin-2')?.addEventListener('click', switchToSignIn);
 
-  // Sign In Sub-tabs (Password vs Email OTP)
-  const subtabLoginPassword = document.getElementById('subtab-login-password');
-  const subtabLoginOtp = document.getElementById('subtab-login-otp');
-  const loginSectionPassword = document.getElementById('login-section-password');
-  const loginSectionOtp = document.getElementById('login-section-otp');
-  const loginOtpStep1 = document.getElementById('login-otp-step-1');
-  const loginOtpStep2 = document.getElementById('login-otp-step-2');
-  const loginOtpEmailInput = document.getElementById('input-login-otp-email');
-  const loginOtpCodeInput = document.getElementById('input-login-otp-code');
-  const btnSendLoginOtp = document.getElementById('btn-send-login-otp');
-  const sendLoginOtpText = document.getElementById('send-login-otp-text');
-  const sendLoginOtpSpinner = document.getElementById('send-login-otp-spinner');
-  const btnVerifyLoginOtp = document.getElementById('btn-verify-login-otp');
-  const verifyLoginOtpText = document.getElementById('verify-login-otp-text');
-  const verifyLoginOtpSpinner = document.getElementById('verify-login-otp-spinner');
-  const btnBackLoginOtp = document.getElementById('btn-back-login-otp');
-  const loginOtpBannerText = document.getElementById('login-otp-banner-text');
+  // Direct Registration (Rootsathi pattern, No OTP)
+  registerForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fullName = regNameInput?.value.trim();
+    const email = regEmailInput?.value.trim().toLowerCase();
+    const password = regPwdInput?.value || '';
+    const confirmPassword = regConfirmPwdInput?.value || '';
 
-  subtabLoginPassword?.addEventListener('click', () => {
-    subtabLoginPassword.classList.add('active');
-    subtabLoginOtp?.classList.remove('active');
-    if (loginSectionPassword) loginSectionPassword.style.display = 'block';
-    if (loginSectionOtp) loginSectionOtp.style.display = 'none';
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-  });
-
-  subtabLoginOtp?.addEventListener('click', () => {
-    subtabLoginOtp.classList.add('active');
-    subtabLoginPassword?.classList.remove('active');
-    if (loginSectionPassword) loginSectionPassword.style.display = 'none';
-    if (loginSectionOtp) loginSectionOtp.style.display = 'block';
-    if (loginOtpStep1) loginOtpStep1.style.display = 'block';
-    if (loginOtpStep2) loginOtpStep2.style.display = 'none';
-    if (loginOtpEmailInput && loginEmailInput && loginEmailInput.value) {
-      loginOtpEmailInput.value = loginEmailInput.value;
-    }
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-    if (window.lucide) lucide.createIcons();
-  });
-
-  // Cooldown countdown timer for OTP resend
-  let resendCooldownInterval = null;
-  function startResendCooldown(seconds = 60) {
-    const btnResend = document.getElementById('btn-resend-otp');
-    if (!btnResend) return;
-    if (resendCooldownInterval) clearInterval(resendCooldownInterval);
-    btnResend.disabled = true;
-    let remaining = seconds;
-    btnResend.innerHTML = `Resend code in <span id="cooldown-countdown">${remaining}</span>s`;
-
-    resendCooldownInterval = setInterval(() => {
-      remaining -= 1;
-      const countdownEl = document.getElementById('cooldown-countdown');
-      if (countdownEl) countdownEl.textContent = remaining;
-      if (remaining <= 0) {
-        clearInterval(resendCooldownInterval);
-        btnResend.disabled = false;
-        btnResend.innerHTML = 'Resend verification code';
-      }
-    }, 1000);
-  }
-
-  // Step 1: Send Login OTP
-  btnSendLoginOtp?.addEventListener('click', async () => {
-    const email = loginOtpEmailInput?.value.trim().toLowerCase();
-    if (!email) {
-      if (loginErrorText) loginErrorText.textContent = 'Please enter your institutional or personal email address.';
+    if (!fullName) {
+      if (loginErrorText) loginErrorText.textContent = 'Please enter your full name.';
       if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
       return;
     }
 
-    btnSendLoginOtp.disabled = true;
-    if (sendLoginOtpText) sendLoginOtpText.style.display = 'none';
-    if (sendLoginOtpSpinner) sendLoginOtpSpinner.style.display = 'inline-block';
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-
-    try {
-      const res = await OxyAPI.sendOtp(email);
-      if (res.success) {
-        showToast(res.message || 'Verification code dispatched to your email.');
-        if (loginOtpStep1) loginOtpStep1.style.display = 'none';
-        if (loginOtpStep2) loginOtpStep2.style.display = 'block';
-        if (loginOtpBannerText) {
-          loginOtpBannerText.textContent = `Verification OTP dispatched to ${email}. Check your inbox/spam folder (expires in 5 minutes).`;
-        }
-        startResendCooldown(res.cooldown_seconds || 60);
-        loginOtpCodeInput?.focus();
-      } else {
-        if (loginErrorText) loginErrorText.textContent = res.error || 'Failed to dispatch login verification code.';
-        if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      }
-    } catch (err) {
-      if (loginErrorText) loginErrorText.textContent = 'Cannot connect to backend server.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-    } finally {
-      btnSendLoginOtp.disabled = false;
-      if (sendLoginOtpText) sendLoginOtpText.style.display = 'inline';
-      if (sendLoginOtpSpinner) sendLoginOtpSpinner.style.display = 'none';
-    }
-  });
-
-  // Resend OTP button handler
-  document.getElementById('btn-resend-otp')?.addEventListener('click', async () => {
-    const email = loginOtpEmailInput?.value.trim().toLowerCase();
-    if (!email) return;
-
-    const btnResend = document.getElementById('btn-resend-otp');
-    if (btnResend) {
-      btnResend.disabled = true;
-      btnResend.textContent = 'Sending code...';
-    }
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-
-    try {
-      const res = await OxyAPI.sendOtp(email);
-      if (res.success) {
-        showToast(res.message || 'New verification code dispatched.');
-        startResendCooldown(res.cooldown_seconds || 60);
-      } else {
-        if (loginErrorText) loginErrorText.textContent = res.error || 'Failed to resend code.';
-        if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-        if (btnResend) {
-          btnResend.disabled = false;
-          btnResend.textContent = 'Resend verification code';
-        }
-      }
-    } catch (err) {
-      if (loginErrorText) loginErrorText.textContent = 'Connection error. Please try again.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      if (btnResend) {
-        btnResend.disabled = false;
-        btnResend.textContent = 'Resend verification code';
-      }
-    }
-  });
-
-  // Back to Login Step 1
-  btnBackLoginOtp?.addEventListener('click', () => {
-    if (loginOtpStep2) loginOtpStep2.style.display = 'none';
-    if (loginOtpStep1) loginOtpStep1.style.display = 'block';
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-  });
-
-  // Step 2: Verify Login OTP
-  btnVerifyLoginOtp?.addEventListener('click', async () => {
-    const email = loginOtpEmailInput?.value.trim().toLowerCase();
-    const otp = loginOtpCodeInput?.value.trim();
-
-    if (!otp || otp.length !== 6) {
-      if (loginErrorText) loginErrorText.textContent = 'Please enter the 6-digit verification code.';
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email || !emailRegex.test(email)) {
+      if (loginErrorText) loginErrorText.textContent = 'Please enter a valid email address.';
       if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
       return;
     }
 
-    btnVerifyLoginOtp.disabled = true;
-    if (verifyLoginOtpText) verifyLoginOtpText.style.display = 'none';
-    if (verifyLoginOtpSpinner) verifyLoginOtpSpinner.style.display = 'inline-block';
+    if (password.length < 6) {
+      if (loginErrorText) loginErrorText.textContent = 'Password must be at least 6 characters long.';
+      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      if (loginErrorText) loginErrorText.textContent = 'Passwords do not match.';
+      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      return;
+    }
+
+    if (btnRegisterSubmit) btnRegisterSubmit.disabled = true;
+    if (registerBtnText) registerBtnText.style.display = 'none';
+    if (registerSpinner) registerSpinner.style.display = 'inline-block';
     if (loginErrorBanner) loginErrorBanner.style.display = 'none';
 
     try {
-      const res = await OxyAPI.verifyOtp(email, otp);
+      const res = await OxyAPI.register(fullName, email, password);
       if (res.success && res.user) {
         currentUser = res.user;
         sessionStorage.setItem('oxysense_user', JSON.stringify(res.user));
-        showToast(`Signed in successfully as ${res.user.name || res.user.full_name}`);
+        showToast(res.message || `Welcome, ${res.user.name || res.user.full_name}!`);
         showScreen('screen-dashboard');
       } else {
-        if (loginErrorText) loginErrorText.textContent = res.error || 'Verification failed.';
+        if (loginErrorText) loginErrorText.textContent = res.error || 'Registration failed.';
         if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
       }
     } catch (err) {
       if (loginErrorText) loginErrorText.textContent = 'Connection error. Ensure the server is running.';
       if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
     } finally {
-      btnVerifyLoginOtp.disabled = false;
-      if (verifyLoginOtpText) verifyLoginOtpText.style.display = 'inline';
-      if (verifyLoginOtpSpinner) verifyLoginOtpSpinner.style.display = 'none';
-    }
-  });
-
-  // Step 1: Send OTP
-  btnSendOtp?.addEventListener('click', async () => {
-    const email = regEmailInput.value.trim().toLowerCase();
-    const name = regNameInput.value.trim();
-
-    if (!email || !name) {
-      if (loginErrorText) loginErrorText.textContent = 'Please enter both your full name and @iilm.edu email.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      return;
-    }
-
-    if (!email.endsWith('@iilm.edu')) {
-      if (loginErrorText) loginErrorText.textContent = 'Registration rejected: Only institutional emails ending with @iilm.edu are permitted.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      return;
-    }
-
-    btnSendOtp.disabled = true;
-    sendOtpBtnText.style.display = 'none';
-    sendOtpSpinner.style.display = 'inline-block';
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-
-    try {
-      const res = await OxyAPI.requestRegistrationOtp(email, name);
-      if (res.success) {
-        showToast(res.message);
-        regStep1.style.display = 'none';
-        regStep2.style.display = 'block';
-        const bannerText = document.getElementById('reg-step2-banner-text');
-        if (bannerText) {
-          if (res.sent_via_smtp) {
-            bannerText.textContent = `Verification code dispatched to ${email}. Check your inbox/spam folder.`;
-          } else if (res.otp_fallback) {
-            bannerText.innerHTML = `⚠️ <strong>SMTP not configured in Vercel</strong>: Your code is <strong style="font-size: 1.15rem; color: #f59e0b; text-decoration: underline;">${res.otp_fallback}</strong>.`;
-          }
-        }
-        if (regOtpInput) regOtpInput.value = res.otp_fallback || '';
-        regOtpInput.focus();
-      } else {
-        if (loginErrorText) loginErrorText.textContent = res.error || 'Failed to dispatch verification code.';
-        if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      }
-    } catch (err) {
-      if (loginErrorText) loginErrorText.textContent = 'Cannot connect to backend server. Ensure python server.py is running.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-    } finally {
-      btnSendOtp.disabled = false;
-      sendOtpBtnText.style.display = 'inline';
-      sendOtpSpinner.style.display = 'none';
-    }
-  });
-
-  // Step 2: Back to Step 1
-  btnBackToStep1?.addEventListener('click', () => {
-    regStep2.style.display = 'none';
-    regStep1.style.display = 'block';
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-  });
-
-  // Step 2: Verify OTP and Register
-  registerForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = regEmailInput.value.trim().toLowerCase();
-    const name = regNameInput.value.trim();
-    const otp = regOtpInput.value.trim();
-    const password = regPwdInput.value;
-
-    if (!otp || otp.length !== 6) {
-      if (loginErrorText) loginErrorText.textContent = 'Please enter the 6-digit verification code.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      return;
-    }
-
-    if (!password || password.length < 8) {
-      if (loginErrorText) loginErrorText.textContent = 'Password must be at least 8 characters long.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      return;
-    }
-
-    btnVerifySubmit.disabled = true;
-    verifyBtnText.style.display = 'none';
-    verifySpinner.style.display = 'inline-block';
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-
-    try {
-      const res = await OxyAPI.verifyRegistrationOtp(email, otp, password, name);
-      if (res.success && res.user) {
-        currentUser = res.user;
-        sessionStorage.setItem('oxysense_user', JSON.stringify(res.user));
-        showToast('Registration complete! Welcome to OxySense (Viewer Role assigned).');
-        showScreen('screen-dashboard');
-      } else {
-        if (loginErrorText) loginErrorText.textContent = res.error || 'Verification failed.';
-        if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      }
-    } catch (err) {
-      if (loginErrorText) loginErrorText.textContent = 'Cannot connect to backend server. Ensure python server.py is running.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-    } finally {
-      btnVerifySubmit.disabled = false;
-      verifyBtnText.style.display = 'inline';
-      verifySpinner.style.display = 'none';
+      if (btnRegisterSubmit) btnRegisterSubmit.disabled = false;
+      if (registerBtnText) registerBtnText.style.display = 'inline';
+      if (registerSpinner) registerSpinner.style.display = 'none';
     }
   });
 

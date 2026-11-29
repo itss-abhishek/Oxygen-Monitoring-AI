@@ -366,8 +366,136 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-quick-fill-admin')?.addEventListener('click', () => {
     if (loginEmailInput) loginEmailInput.value = 'admin@iilm.edu';
     if (loginPwdInput) loginPwdInput.value = 'Admin@IILM2026';
+    if (loginOtpEmailInput) loginOtpEmailInput.value = 'admin@iilm.edu';
     if (loginErrorBanner) loginErrorBanner.style.display = 'none';
     showToast('Admin demo credentials populated!');
+  });
+
+  // Sign In Sub-tabs (Password vs Email OTP)
+  const subtabLoginPassword = document.getElementById('subtab-login-password');
+  const subtabLoginOtp = document.getElementById('subtab-login-otp');
+  const loginSectionPassword = document.getElementById('login-section-password');
+  const loginSectionOtp = document.getElementById('login-section-otp');
+  const loginOtpStep1 = document.getElementById('login-otp-step-1');
+  const loginOtpStep2 = document.getElementById('login-otp-step-2');
+  const loginOtpEmailInput = document.getElementById('input-login-otp-email');
+  const loginOtpCodeInput = document.getElementById('input-login-otp-code');
+  const btnSendLoginOtp = document.getElementById('btn-send-login-otp');
+  const sendLoginOtpText = document.getElementById('send-login-otp-text');
+  const sendLoginOtpSpinner = document.getElementById('send-login-otp-spinner');
+  const btnVerifyLoginOtp = document.getElementById('btn-verify-login-otp');
+  const verifyLoginOtpText = document.getElementById('verify-login-otp-text');
+  const verifyLoginOtpSpinner = document.getElementById('verify-login-otp-spinner');
+  const btnBackLoginOtp = document.getElementById('btn-back-login-otp');
+  const loginOtpBannerText = document.getElementById('login-otp-banner-text');
+
+  subtabLoginPassword?.addEventListener('click', () => {
+    subtabLoginPassword.classList.add('active');
+    subtabLoginOtp?.classList.remove('active');
+    if (loginSectionPassword) loginSectionPassword.style.display = 'block';
+    if (loginSectionOtp) loginSectionOtp.style.display = 'none';
+    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
+  });
+
+  subtabLoginOtp?.addEventListener('click', () => {
+    subtabLoginOtp.classList.add('active');
+    subtabLoginPassword?.classList.remove('active');
+    if (loginSectionPassword) loginSectionPassword.style.display = 'none';
+    if (loginSectionOtp) loginSectionOtp.style.display = 'block';
+    if (loginOtpStep1) loginOtpStep1.style.display = 'block';
+    if (loginOtpStep2) loginOtpStep2.style.display = 'none';
+    if (loginOtpEmailInput && loginEmailInput && loginEmailInput.value) {
+      loginOtpEmailInput.value = loginEmailInput.value;
+    }
+    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
+    if (window.lucide) lucide.createIcons();
+  });
+
+  // Step 1: Send Login OTP
+  btnSendLoginOtp?.addEventListener('click', async () => {
+    const email = loginOtpEmailInput?.value.trim().toLowerCase();
+    if (!email) {
+      if (loginErrorText) loginErrorText.textContent = 'Please enter your registered institutional email.';
+      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      return;
+    }
+
+    btnSendLoginOtp.disabled = true;
+    if (sendLoginOtpText) sendLoginOtpText.style.display = 'none';
+    if (sendLoginOtpSpinner) sendLoginOtpSpinner.style.display = 'inline-block';
+    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
+
+    try {
+      const res = await OxyAPI.requestLoginOtp(email);
+      if (res.success) {
+        showToast(res.message);
+        if (loginOtpStep1) loginOtpStep1.style.display = 'none';
+        if (loginOtpStep2) loginOtpStep2.style.display = 'block';
+        if (res.dev_otp) {
+          if (loginOtpCodeInput) loginOtpCodeInput.value = res.dev_otp;
+          if (loginOtpBannerText) {
+            loginOtpBannerText.innerHTML = `Dev Mode (SMTP Offline): Login OTP is <strong>${res.dev_otp}</strong> (auto-filled).`;
+          }
+        } else if (loginOtpBannerText) {
+          loginOtpBannerText.textContent = `Verification OTP dispatched to ${email}. Code expires in 10 minutes.`;
+        }
+        loginOtpCodeInput?.focus();
+      } else {
+        if (loginErrorText) loginErrorText.textContent = res.error || 'Failed to dispatch login verification code.';
+        if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      }
+    } catch (err) {
+      if (loginErrorText) loginErrorText.textContent = 'Cannot connect to backend server.';
+      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+    } finally {
+      btnSendLoginOtp.disabled = false;
+      if (sendLoginOtpText) sendLoginOtpText.style.display = 'inline';
+      if (sendLoginOtpSpinner) sendLoginOtpSpinner.style.display = 'none';
+    }
+  });
+
+  // Back to Login Step 1
+  btnBackLoginOtp?.addEventListener('click', () => {
+    if (loginOtpStep2) loginOtpStep2.style.display = 'none';
+    if (loginOtpStep1) loginOtpStep1.style.display = 'block';
+    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
+  });
+
+  // Step 2: Verify Login OTP
+  btnVerifyLoginOtp?.addEventListener('click', async () => {
+    const email = loginOtpEmailInput?.value.trim().toLowerCase();
+    const otp = loginOtpCodeInput?.value.trim();
+
+    if (!otp || otp.length !== 6) {
+      if (loginErrorText) loginErrorText.textContent = 'Please enter the 6-digit login verification code.';
+      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      return;
+    }
+
+    btnVerifyLoginOtp.disabled = true;
+    if (verifyLoginOtpText) verifyLoginOtpText.style.display = 'none';
+    if (verifyLoginOtpSpinner) verifyLoginOtpSpinner.style.display = 'inline-block';
+    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
+
+    try {
+      const res = await OxyAPI.verifyLoginOtp(email, otp);
+      if (res.success && res.user) {
+        currentUser = res.user;
+        sessionStorage.setItem('oxysense_user', JSON.stringify(res.user));
+        showToast(`Signed in successfully via OTP as ${res.user.name || res.user.full_name}`);
+        showScreen('screen-dashboard');
+      } else {
+        if (loginErrorText) loginErrorText.textContent = res.error || 'Login OTP verification failed.';
+        if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      }
+    } catch (err) {
+      if (loginErrorText) loginErrorText.textContent = 'Connection error. Ensure the server is running.';
+      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+    } finally {
+      btnVerifyLoginOtp.disabled = false;
+      if (verifyLoginOtpText) verifyLoginOtpText.style.display = 'inline';
+      if (verifyLoginOtpSpinner) verifyLoginOtpSpinner.style.display = 'none';
+    }
   });
 
   // Step 1: Send OTP

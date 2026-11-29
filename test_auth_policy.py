@@ -293,3 +293,42 @@ def test_esp32_hardware_key_separate_authentication(auth_client):
         assert res_correct.get_json()["success"] is True
     finally:
         app.config["TESTING"] = True
+
+
+def test_login_with_email_otp(auth_client):
+    """Verify passwordless login via Email OTP."""
+    # 1. Non-existent account -> 404
+    res_unknown = auth_client.post(
+        "/api/auth/login-request-otp",
+        json={"email": "nobody@iilm.edu"}
+    )
+    assert res_unknown.status_code == 404
+
+    # 2. Existing verified admin -> request OTP
+    res_req = auth_client.post(
+        "/api/auth/login-request-otp",
+        json={"email": "admin@iilm.edu"}
+    )
+    assert res_req.status_code == 200
+    data = res_req.get_json()
+    assert data["success"] is True
+
+    # Retrieve dispatched OTP from DB
+    with app.app_context():
+        otp_rec = EmailOTP.query.filter_by(
+            email="admin@iilm.edu",
+            purpose="LOGIN",
+            is_used=False
+        ).order_by(EmailOTP.id.desc()).first()
+        assert otp_rec is not None
+
+    otp_val = data.get("dev_otp")
+    if otp_val:
+        res_verify = auth_client.post(
+            "/api/auth/login-verify-otp",
+            json={"email": "admin@iilm.edu", "otp": otp_val}
+        )
+        assert res_verify.status_code == 200
+        assert res_verify.get_json()["success"] is True
+        assert res_verify.get_json()["user"]["role"] == "MAIN_ADMIN"
+

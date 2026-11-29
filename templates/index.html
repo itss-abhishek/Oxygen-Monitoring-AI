@@ -370,29 +370,83 @@
         </div>
 
         <form id="form-login" class="login-form">
-          <div class="form-group">
-            <label for="input-login-email">Institutional Email (@iilm.edu)</label>
-            <div class="input-icon-wrap">
-              <i data-lucide="mail" class="input-icon"></i>
-              <input type="text" id="input-login-email" class="form-control" placeholder="username@iilm.edu" required autocomplete="username">
-            </div>
+          <!-- Sign In Mode Switch: Password vs Email OTP -->
+          <div class="login-subtabs" id="login-subtabs">
+            <button type="button" class="btn-subtab active" id="subtab-login-password">
+              <i data-lucide="key-round" style="width: 14px; height: 14px; display: inline-block;"></i> Password
+            </button>
+            <button type="button" class="btn-subtab" id="subtab-login-otp">
+              <i data-lucide="mail-check" style="width: 14px; height: 14px; display: inline-block;"></i> Email OTP
+            </button>
           </div>
 
-          <div class="form-group">
-            <label for="input-login-password">Password</label>
-            <div class="input-icon-wrap">
-              <i data-lucide="lock" class="input-icon"></i>
-              <input type="password" id="input-login-password" class="form-control" placeholder="••••••••" required autocomplete="current-password">
-              <button type="button" class="btn-pwd-toggle" id="btn-toggle-pwd" title="Show or hide password" aria-label="Toggle password visibility">
-                <i data-lucide="eye" id="icon-pwd-eye"></i>
+          <!-- Section A: Password Login -->
+          <div id="login-section-password">
+            <div class="form-group">
+              <label for="input-login-email">Institutional Email (@iilm.edu)</label>
+              <div class="input-icon-wrap">
+                <i data-lucide="mail" class="input-icon"></i>
+                <input type="text" id="input-login-email" class="form-control" placeholder="username@iilm.edu" autocomplete="username">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="input-login-password">Password</label>
+              <div class="input-icon-wrap">
+                <i data-lucide="lock" class="input-icon"></i>
+                <input type="password" id="input-login-password" class="form-control" placeholder="••••••••" autocomplete="current-password">
+                <button type="button" class="btn-pwd-toggle" id="btn-toggle-pwd" title="Show or hide password" aria-label="Toggle password visibility">
+                  <i data-lucide="eye" id="icon-pwd-eye"></i>
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="btn-login-submit">
+              <span id="login-btn-text">Sign In to Dashboard</span>
+              <span class="spinner-sm" id="login-spinner" style="display:none;"></span>
+            </button>
+          </div>
+
+          <!-- Section B: Email OTP Login -->
+          <div id="login-section-otp" style="display: none;">
+            <div id="login-otp-step-1">
+              <div class="form-group">
+                <label for="input-login-otp-email">Institutional Email (@iilm.edu)</label>
+                <div class="input-icon-wrap">
+                  <i data-lucide="mail" class="input-icon"></i>
+                  <input type="email" id="input-login-otp-email" class="form-control" placeholder="username@iilm.edu">
+                </div>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-block" id="btn-send-login-otp">
+                <span id="send-login-otp-text">Send Login OTP</span>
+                <span class="spinner-sm" id="send-login-otp-spinner" style="display:none;"></span>
               </button>
             </div>
-          </div>
 
-          <button type="submit" class="btn btn-primary btn-block" id="btn-login-submit">
-            <span id="login-btn-text">Sign In to Dashboard</span>
-            <span class="spinner-sm" id="login-spinner" style="display:none;"></span>
-          </button>
+            <div id="login-otp-step-2" style="display: none;">
+              <div class="alert-box alert-info" id="login-otp-banner" style="margin-bottom: 14px; font-size: 0.8rem; padding: 10px; border-radius: 6px; background: rgba(13, 148, 136, 0.15); border: 1px solid rgba(13, 148, 136, 0.3); color: #2dd4bf;">
+                <i data-lucide="info" style="width: 14px; height: 14px; display: inline-block; vertical-align: middle;"></i>
+                <span id="login-otp-banner-text">Login OTP dispatched to your email. Code expires in 10 minutes.</span>
+              </div>
+
+              <div class="form-group">
+                <label for="input-login-otp-code">6-Digit Login Code (OTP)</label>
+                <div class="input-icon-wrap">
+                  <i data-lucide="key" class="input-icon"></i>
+                  <input type="text" id="input-login-otp-code" class="form-control" placeholder="123456" maxlength="6">
+                </div>
+              </div>
+
+              <div style="display: flex; gap: 8px;">
+                <button type="button" class="btn btn-secondary" id="btn-back-login-otp" style="flex: 1;">Back</button>
+                <button type="button" class="btn btn-primary" id="btn-verify-login-otp" style="flex: 2;">
+                  <span id="verify-login-otp-text">Verify &amp; Sign In</span>
+                  <span class="spinner-sm" id="verify-login-otp-spinner" style="display:none;"></span>
+                </button>
+              </div>
+            </div>
+          </div>
 
           <!-- 1-Click Demo Credentials Quick Fill -->
           <div class="demo-credentials-card" id="demo-credentials-card">

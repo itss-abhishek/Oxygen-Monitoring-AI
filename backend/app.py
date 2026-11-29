@@ -278,6 +278,116 @@ def auth_login():
     })
 
 
+@app.route("/api/auth/login-request-otp", methods=["POST"])
+def auth_login_request_otp():
+    """Request 6-digit OTP for passwordless email login."""
+    data = request.get_json() or {}
+    email = (data.get("email") or "").strip().lower()
+
+    if not email:
+        return jsonify({"success": False, "error": "Institutional email is required."}), 400
+
+    search_email = email if "@" in email else f"{email}{ALLOWED_DOMAIN}"
+    db_user = User.query.filter_by(email=search_email).first()
+
+    if not db_user:
+        return jsonify({"success": False, "error": "No account found with this email. Please self-register first."}), 404
+
+    if not db_user.is_verified:
+        return jsonify({"success": False, "error": "Account pending verification. Please verify registration OTP."}), 401
+
+    if db_user.status == "SUSPENDED":
+        return jsonify({"success": False, "error": "Account suspended. Contact Main Administrator."}), 403
+
+    client_ip = request.remote_addr or "client"
+    if is_rate_limited("login_otp_request", f"{search_email}:{client_ip}", max_requests=5, window_seconds=600):
+        return jsonify({"success": False, "error": "Too many OTP requests. Please wait 10 minutes."}), 429
+
+    # Invalidate previous unused login OTPs
+    EmailOTP.query.filter_by(email=search_email, purpose="LOGIN", is_used=False).update({"is_used": True})
+
+    otp_code = generate_secure_otp()
+    otp_record = EmailOTP(
+        email=search_email,
+        otp_hash=hash_otp(otp_code, app.secret_key),
+        purpose="LOGIN",
+        attempts=0,
+        created_at=datetime.utcnow(),
+        expires_at=datetime.utcnow() + timedelta(minutes=10),
+        is_used=False
+    )
+    db.session.add(otp_record)
+    db.session.commit()
+
+    sent_via_smtp, smtp_msg = send_otp_email(search_email, otp_code, db_user.full_name)
+
+    response_payload = {
+        "success": True,
+        "email": search_email,
+        "sent_via_smtp": sent_via_smtp
+    }
+    if sent_via_smtp:
+        response_payload["message"] = f"A 6-digit login verification code has been dispatched to {search_email}."
+    else:
+        response_payload["message"] = f"SMTP offline: your login OTP is {otp_code}."
+        response_payload["dev_otp"] = otp_code
+
+    return jsonify(response_payload)
+
+
+@app.route("/api/auth/login-verify-otp", methods=["POST"])
+def auth_login_verify_otp():
+    """Verify 6-digit OTP and complete passwordless email login."""
+    data = request.get_json() or {}
+    email = (data.get("email") or "").strip().lower()
+    otp = (data.get("otp") or "").strip()
+
+    if not email or not otp:
+        return jsonify({"success": False, "error": "Email and 6-digit OTP code are required."}), 400
+
+    if len(otp) != 6 or not otp.isdigit():
+        return jsonify({"success": False, "error": "Verification code must be exactly 6 digits."}), 400
+
+    search_email = email if "@" in email else f"{email}{ALLOWED_DOMAIN}"
+    db_user = User.query.filter_by(email=search_email).first()
+
+    if not db_user:
+        return jsonify({"success": False, "error": "Account not found."}), 404
+
+    otp_record = EmailOTP.query.filter_by(
+        email=search_email,
+        purpose="LOGIN",
+        is_used=False
+    ).order_by(EmailOTP.id.desc()).first()
+
+    if not otp_record or not otp_record.is_valid():
+        return jsonify({"success": False, "error": "Verification code has expired or is invalid. Please request a new code."}), 400
+
+    otp_record.attempts += 1
+
+    if not verify_otp_hash(otp, otp_record.otp_hash, app.secret_key):
+        if otp_record.attempts >= 5:
+            otp_record.is_used = True
+            db.session.commit()
+            return jsonify({"success": False, "error": "Maximum invalid attempts exceeded. Please request a new code."}), 400
+        db.session.commit()
+        remaining = 5 - otp_record.attempts
+        return jsonify({"success": False, "error": f"Incorrect verification code. {remaining} attempt(s) remaining."}), 400
+
+    otp_record.is_used = True
+    db_user.last_login = datetime.utcnow()
+    db.session.commit()
+
+    session["user_id"] = db_user.id
+    session["user"] = db_user.to_dict()
+
+    return jsonify({
+        "success": True,
+        "message": "Authentication successful via Email OTP",
+        "user": db_user.to_dict()
+    })
+
+
 @app.route("/api/auth/logout", methods=["POST"])
 def auth_logout():
     """Clear session on logout."""

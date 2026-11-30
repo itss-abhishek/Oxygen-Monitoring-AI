@@ -8,7 +8,7 @@ import re
 import time
 import tempfile
 from datetime import datetime, timedelta
-from backend.models import db, Cylinder, Telemetry, Alert, User, EmailOTP, UserSession
+from backend.models import db, Cylinder, Telemetry, Alert
 
 # Base project path where oxygen_monitoring.db resides
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -139,21 +139,8 @@ def init_db(app):
             db.init_app(app)
         with app.app_context():
             db.create_all()
-            # Non-destructive schema check: ensure ip_address exists in email_otps
-            try:
-                with db.engine.connect() as conn:
-                    conn.execute(db.text("ALTER TABLE email_otps ADD COLUMN ip_address VARCHAR(45)"))
-                    conn.commit()
-            except Exception:
-                pass  # column already exists
             seed_initial_cylinders()
             prune_telemetry_older_than(hours=24, force=True)
-            try:
-                from backend.bootstrap_admin import bootstrap_main_admin
-                if not User.query.filter_by(is_main_admin=True).first():
-                    bootstrap_main_admin("admin@iilm.edu", "Main Administrator", "Admin@IILM2026")
-            except Exception:
-                pass
 
     try:
         _setup_tables()

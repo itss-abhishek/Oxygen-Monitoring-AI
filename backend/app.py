@@ -17,11 +17,17 @@ except ImportError:
     pass
 
 from flask import Flask, jsonify, request, render_template, Response, session, has_app_context
+import hmac
 from backend.simulation_engine import telemetry_instance, generate_ai_insights
 from backend.mock_data import MOCK_CYLINDERS
 from backend.models import db, Cylinder, Telemetry, Alert
 from backend.database import init_db, prune_telemetry_older_than
-from backend.auth import verify_esp32_key
+
+def verify_esp32_key(req) -> bool:
+    """Verifies X-ESP32-KEY header for hardware telemetry ingestion."""
+    expected_key = os.environ.get("ESP32_SECRET_KEY", "OxySense-Hardware-SecKey-2026")
+    provided_key = req.headers.get("X-ESP32-KEY")
+    return bool(provided_key and hmac.compare_digest(provided_key, expected_key))
 
 try:
     import serial

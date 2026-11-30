@@ -15,28 +15,26 @@ document.addEventListener('DOMContentLoaded', () => {
   let isStreaming = true;
   let currentView = 'view-overview';
   let currentScreen = 'screen-splash';
-  let currentUser = null;
-
-  // Restore session from sessionStorage if available
-  const storedUser = sessionStorage.getItem('oxysense_user');
-  if (storedUser) {
-    try {
-      currentUser = JSON.parse(storedUser);
-    } catch (e) {
-      currentUser = null;
-    }
-  }
+  let currentSession = null;
+  let inactivityTimer = null;
+  const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000; // 15-Minute Inactivity Auto-Logout
 
   // ═════════════════════════════════════════════════════════════════════════
-  // 1. SCREEN ROUTER & NAVIGATION FLOW
+  // 1. SCREEN ROUTER & NAVIGATION FLOW (ROUTE PROTECTION)
   // ═════════════════════════════════════════════════════════════════════════
   const screens = document.querySelectorAll('.app-screen');
 
   function showScreen(screenId) {
-    // Route Protection: Dashboard requires authentication
-    if (screenId === 'screen-dashboard' && !currentUser) {
+    // Route Protection: Protected dashboard requires active session
+    if (screenId === 'screen-dashboard' && window.isSupabaseConfigured?.() && !currentSession) {
       showToast('⚠️ Please sign in to access the clinical dashboard');
       showScreen('screen-login');
+      return;
+    }
+
+    // Auto-redirect: Logged-in user visiting login/signup is sent to dashboard
+    if (screenId === 'screen-login' && currentSession) {
+      showScreen('screen-dashboard');
       return;
     }
 
@@ -66,6 +64,12 @@ document.addEventListener('DOMContentLoaded', () => {
       stopStreaming();
       const errBanner = document.getElementById('login-error-banner');
       if (errBanner) errBanner.style.display = 'none';
+      const successBanner = document.getElementById('login-success-banner');
+      if (successBanner) successBanner.style.display = 'none';
+      const cfgBanner = document.getElementById('supabase-config-banner');
+      if (cfgBanner) {
+        cfgBanner.style.display = window.isSupabaseConfigured?.() ? 'none' : 'block';
+      }
       window.scrollTo(0, 0);
     }
 
@@ -77,16 +81,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const navAuthText = document.getElementById('nav-auth-text');
     const heroCtaText = document.getElementById('hero-cta-text');
 
-    if (currentUser) {
-      if (navAuthText) navAuthText.textContent = 'Open Dashboard';
+    if (currentSession) {
+      if (navAuthText) navAuthText.textContent = 'Dashboard';
       if (navAuthBtn) {
-        navAuthBtn.innerHTML = '<i data-lucide="layout-dashboard"></i> <span>Open Dashboard</span>';
+        navAuthBtn.innerHTML = '<i data-lucide="layout-dashboard"></i> <span>Dashboard</span>';
       }
       if (heroCtaText) heroCtaText.textContent = 'Open Clinical Dashboard';
     } else {
-      if (navAuthText) navAuthText.textContent = 'Login';
+      if (navAuthText) navAuthText.textContent = 'Sign In';
       if (navAuthBtn) {
-        navAuthBtn.innerHTML = '<i data-lucide="log-in"></i> <span>Login</span>';
+        navAuthBtn.innerHTML = '<i data-lucide="log-in"></i> <span>Sign In</span>';
       }
       if (heroCtaText) heroCtaText.textContent = 'Explore Dashboard';
     }
@@ -94,51 +98,34 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function updateDashboardUserProfile() {
-    if (!currentUser) return;
     const nameEl = document.getElementById('dash-user-name');
     const roleEl = document.getElementById('dash-user-role');
     const avatarEl = document.getElementById('dash-user-avatar');
 
-    if (nameEl) nameEl.textContent = currentUser.name || currentUser.full_name || 'Staff User';
-    if (roleEl) roleEl.textContent = currentUser.role || 'Clinical Operator';
+    const meta = currentSession?.user?.user_metadata || {};
+    const email = currentSession?.user?.email || '';
+    const fullName = meta.full_name || meta.name || (email ? email.split('@')[0].replace('.', ' ') : 'Clinical Operator');
+
+    if (nameEl) nameEl.textContent = fullName;
+    if (roleEl) roleEl.textContent = email || 'Staff User';
     if (avatarEl) {
-      const initials = (currentUser.name || currentUser.full_name || 'SU')
+      const initials = fullName
         .split(' ')
         .map(n => n[0])
         .join('')
         .substring(0, 2)
         .toUpperCase();
-      avatarEl.textContent = initials;
+      avatarEl.textContent = initials || 'OP';
     }
 
-    // Role-based visibility and action controls
-    const navUsers = document.getElementById('nav-item-users');
-    const isAdmin = Boolean(currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'MAIN_ADMIN' || currentUser.is_main_admin));
-
-    if (navUsers) {
-      navUsers.style.display = isAdmin ? 'flex' : 'none';
-    }
-
-    // Restrict simulation buttons & operational settings for Viewers
+    // Simulation buttons & settings: always accessible
     const simBtns = document.querySelectorAll('#btn-sim-low, #btn-sim-leak, #btn-sim-reset, #btn-save-settings');
     simBtns.forEach(b => {
-      if (!isAdmin) {
-        b.disabled = true;
-        b.style.opacity = '0.45';
-        b.style.cursor = 'not-allowed';
-        b.title = 'Viewer Mode: Administrative permissions required';
-      } else {
-        b.disabled = false;
-        b.style.opacity = '1';
-        b.style.cursor = 'pointer';
-        b.removeAttribute('title');
-      }
+      b.disabled = false;
+      b.style.opacity = '1';
+      b.style.cursor = 'pointer';
+      b.removeAttribute('title');
     });
-
-    // If a Viewer navigated to view-users, redirect to view-overview
-    if (!isAdmin && currentView === 'view-users') {
-      switchView('view-overview');
-    }
   }
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -169,11 +156,8 @@ document.addEventListener('DOMContentLoaded', () => {
           setTimeout(() => {
             splashScreen?.classList.remove('active');
             splashScreen?.classList.remove('fade-out');
-
-            // Default to Home Page; if user is already logged in on refresh, go to Dashboard
-            if (currentUser) {
+            if (currentSession) {
               showScreen('screen-dashboard');
-              showToast(`Welcome back, ${currentUser.name}`);
             } else {
               showScreen('screen-home');
             }
@@ -186,9 +170,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // ═════════════════════════════════════════════════════════════════════════
   // 3. HOME PAGE INTERACTIONS
   // ═════════════════════════════════════════════════════════════════════════
-  // Navbar Login / Dashboard CTA
+  // Navbar Sign In / Dashboard CTA
   document.getElementById('btn-nav-auth')?.addEventListener('click', () => {
-    if (currentUser) {
+    if (currentSession || !window.isSupabaseConfigured?.()) {
       showScreen('screen-dashboard');
     } else {
       showScreen('screen-login');
@@ -197,7 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Hero Explore Dashboard CTA
   document.getElementById('btn-hero-dashboard')?.addEventListener('click', () => {
-    if (currentUser) {
+    if (currentSession || !window.isSupabaseConfigured?.()) {
       showScreen('screen-dashboard');
     } else {
       showScreen('screen-login');
@@ -206,7 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Preview Card Launch CTA
   document.getElementById('btn-preview-launch')?.addEventListener('click', () => {
-    if (currentUser) {
+    if (currentSession || !window.isSupabaseConfigured?.()) {
       showScreen('screen-dashboard');
     } else {
       showScreen('screen-login');
@@ -304,30 +288,89 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  // 4. LOGIN PAGE & AUTHENTICATION
+  // 4. 15-MINUTE INACTIVITY AUTO-LOGOUT TRACKER
+  // ═════════════════════════════════════════════════════════════════════════
+  function resetInactivityTimer() {
+    if (!currentSession) return;
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    inactivityTimer = setTimeout(async () => {
+      if (!currentSession) return;
+      console.warn('Inactivity timeout (15 mins) elapsed. Signing out...');
+      const client = window.getSupabase?.();
+      if (client) {
+        try {
+          await client.auth.signOut();
+        } catch (e) {
+          // ignore
+        }
+      }
+      currentSession = null;
+      stopInactivityTracker();
+      showToast('⏱️ Your session expired due to 15 minutes of inactivity. Please sign in again.');
+      showScreen('screen-login');
+    }, INACTIVITY_TIMEOUT_MS);
+  }
+
+  const activityEvents = ['mousemove', 'keypress', 'click', 'scroll'];
+  function startInactivityTracker() {
+    activityEvents.forEach(evt => window.addEventListener(evt, resetInactivityTimer, { passive: true }));
+    resetInactivityTimer();
+  }
+
+  function stopInactivityTracker() {
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    activityEvents.forEach(evt => window.removeEventListener(evt, resetInactivityTimer));
+  }
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // 5. SUPABASE AUTHENTICATION CONTROLLER (SIGN IN, SIGN UP, SIGN OUT)
   // ═════════════════════════════════════════════════════════════════════════
   const loginForm = document.getElementById('form-login');
   const registerForm = document.getElementById('form-register');
   const loginEmailInput = document.getElementById('input-login-email');
   const loginPwdInput = document.getElementById('input-login-password');
-  const pwdToggleBtn = document.getElementById('btn-toggle-pwd');
-  const pwdEyeIcon = document.getElementById('icon-pwd-eye');
-  const loginErrorBanner = document.getElementById('login-error-banner');
-  const loginErrorText = document.getElementById('login-error-text');
-  const loginSubmitBtn = document.getElementById('btn-login-submit');
-  const loginBtnText = document.getElementById('login-btn-text');
-  const loginSpinner = document.getElementById('login-spinner');
-
-  // Registration Elements
-  const tabBtnSignIn = document.getElementById('tab-btn-signin');
-  const tabBtnRegister = document.getElementById('tab-btn-register');
   const regNameInput = document.getElementById('input-reg-name');
   const regEmailInput = document.getElementById('input-reg-email');
   const regPwdInput = document.getElementById('input-reg-password');
   const regConfirmPwdInput = document.getElementById('input-reg-confirm-password');
-  const btnRegisterSubmit = document.getElementById('btn-register-submit');
+
+  const tabBtnSignIn = document.getElementById('tab-btn-signin');
+  const tabBtnRegister = document.getElementById('tab-btn-register');
+  const loginErrorBanner = document.getElementById('login-error-banner');
+  const loginErrorText = document.getElementById('login-error-text');
+  const loginSuccessBanner = document.getElementById('login-success-banner');
+  const loginSuccessText = document.getElementById('login-success-text');
+
+  const loginSubmitBtn = document.getElementById('btn-login-submit');
+  const loginBtnText = document.getElementById('login-btn-text');
+  const loginSpinner = document.getElementById('login-spinner');
+  const registerSubmitBtn = document.getElementById('btn-register-submit');
   const registerBtnText = document.getElementById('register-btn-text');
   const registerSpinner = document.getElementById('register-spinner');
+
+  function showAuthError(msg) {
+    if (loginErrorText) loginErrorText.textContent = msg;
+    if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+    if (loginSuccessBanner) loginSuccessBanner.style.display = 'none';
+  }
+
+  function showAuthSuccess(msg) {
+    if (loginSuccessText) loginSuccessText.textContent = msg;
+    if (loginSuccessBanner) loginSuccessBanner.style.display = 'flex';
+    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
+  }
+
+  function setAuthLoading(isLoading, formType = 'login') {
+    if (formType === 'login') {
+      if (loginSubmitBtn) loginSubmitBtn.disabled = isLoading;
+      if (loginBtnText) loginBtnText.style.display = isLoading ? 'none' : 'inline';
+      if (loginSpinner) loginSpinner.style.display = isLoading ? 'inline-block' : 'none';
+    } else {
+      if (registerSubmitBtn) registerSubmitBtn.disabled = isLoading;
+      if (registerBtnText) registerBtnText.style.display = isLoading ? 'none' : 'inline';
+      if (registerSpinner) registerSpinner.style.display = isLoading ? 'inline-block' : 'none';
+    }
+  }
 
   // Auth Mode Tabs switching & Prompt Links
   function switchToSignIn() {
@@ -352,171 +395,213 @@ document.addEventListener('DOMContentLoaded', () => {
   tabBtnRegister?.addEventListener('click', switchToRegister);
   document.getElementById('link-to-register')?.addEventListener('click', switchToRegister);
   document.getElementById('link-to-signin-1')?.addEventListener('click', switchToSignIn);
-  document.getElementById('link-to-signin-2')?.addEventListener('click', switchToSignIn);
-
-  // Direct Registration Form Submission (No OTP)
-  registerForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fullName = regNameInput?.value.trim();
-    const email = regEmailInput?.value.trim().toLowerCase();
-    const password = regPwdInput?.value || '';
-    const confirmPassword = regConfirmPwdInput?.value || '';
-
-    if (!fullName) {
-      if (loginErrorText) loginErrorText.textContent = 'Please enter your full name.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      return;
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!email || !emailRegex.test(email)) {
-      if (loginErrorText) loginErrorText.textContent = 'Please enter a valid email address.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      return;
-    }
-
-    if (!email.endsWith('@iilm.edu')) {
-      if (loginErrorText) loginErrorText.textContent = 'Access restricted: Only institutional emails ending with @iilm.edu are authorized.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      return;
-    }
-
-    if (password.length < 6) {
-      if (loginErrorText) loginErrorText.textContent = 'Password must be at least 6 characters long.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      if (loginErrorText) loginErrorText.textContent = 'Passwords do not match.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      return;
-    }
-
-    if (btnRegisterSubmit) btnRegisterSubmit.disabled = true;
-    if (registerBtnText) registerBtnText.style.display = 'none';
-    if (registerSpinner) registerSpinner.style.display = 'inline-block';
-    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
-
-    try {
-      const res = await OxyAPI.register(fullName, email, password);
-      if (res.success && res.user) {
-        currentUser = res.user;
-        sessionStorage.setItem('oxysense_user', JSON.stringify(res.user));
-        showToast(res.message || `Welcome, ${res.user.full_name || res.user.name}!`);
-        showScreen('screen-dashboard');
-      } else {
-        if (loginErrorText) loginErrorText.textContent = res.error || 'Registration failed.';
-        if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-      }
-    } catch (err) {
-      if (loginErrorText) loginErrorText.textContent = 'Connection error. Ensure the server is running.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
-    } finally {
-      if (btnRegisterSubmit) btnRegisterSubmit.disabled = false;
-      if (registerBtnText) registerBtnText.style.display = 'inline';
-      if (registerSpinner) registerSpinner.style.display = 'none';
-    }
-  });
-
-  // Back to Home
   document.getElementById('btn-login-back')?.addEventListener('click', () => {
     showScreen('screen-home');
   });
 
-  // Show/Hide password toggle (Sign In)
+  // Password Visibility Toggles
+  const pwdToggleBtn = document.getElementById('btn-toggle-pwd');
+  const pwdEyeIcon = document.getElementById('icon-pwd-eye');
   pwdToggleBtn?.addEventListener('click', () => {
-    if (loginPwdInput.type === 'password') {
-      loginPwdInput.type = 'text';
-      pwdEyeIcon?.setAttribute('data-lucide', 'eye-off');
-    } else {
-      loginPwdInput.type = 'password';
-      pwdEyeIcon?.setAttribute('data-lucide', 'eye');
-    }
+    if (!loginPwdInput) return;
+    const isPwd = loginPwdInput.type === 'password';
+    loginPwdInput.type = isPwd ? 'text' : 'password';
+    pwdEyeIcon?.setAttribute('data-lucide', isPwd ? 'eye-off' : 'eye');
     if (window.lucide) lucide.createIcons();
   });
 
-  // Show/Hide password toggle (Register)
   const regPwdToggleBtn = document.getElementById('btn-toggle-reg-pwd');
   const regPwdEyeIcon = document.getElementById('icon-reg-pwd-eye');
   regPwdToggleBtn?.addEventListener('click', () => {
     if (!regPwdInput) return;
-    if (regPwdInput.type === 'password') {
-      regPwdInput.type = 'text';
-      regPwdEyeIcon?.setAttribute('data-lucide', 'eye-off');
-    } else {
-      regPwdInput.type = 'password';
-      regPwdEyeIcon?.setAttribute('data-lucide', 'eye');
-    }
+    const isPwd = regPwdInput.type === 'password';
+    regPwdInput.type = isPwd ? 'text' : 'password';
+    regPwdEyeIcon?.setAttribute('data-lucide', isPwd ? 'eye-off' : 'eye');
     if (window.lucide) lucide.createIcons();
   });
 
-  // Login form submission
+  // 1. Sign In with Supabase (Email & Password)
   loginForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = loginEmailInput.value.trim();
-    const password = loginPwdInput.value;
+    const email = loginEmailInput?.value.trim();
+    const password = loginPwdInput?.value || '';
 
     if (!email || !password) {
-      if (loginErrorText) loginErrorText.textContent = 'Please enter both email and password.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      showAuthError('Please enter both email and password.');
       return;
     }
 
-    const cleanEmail = email.includes('@') ? email.toLowerCase() : `${email.toLowerCase()}@iilm.edu`;
-    if (!cleanEmail.endsWith('@iilm.edu')) {
-      if (loginErrorText) loginErrorText.textContent = 'Access restricted: Only institutional accounts (@iilm.edu) are authorized.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+    const client = window.getSupabase?.();
+    if (!client || !window.isSupabaseConfigured?.()) {
+      showAuthError('Supabase is not configured yet. Paste your project URL & Anon Key into static/js/supabaseClient.js.');
       return;
     }
 
-    // Set loading state
-    if (loginSubmitBtn) loginSubmitBtn.disabled = true;
-    if (loginBtnText) loginBtnText.style.display = 'none';
-    if (loginSpinner) loginSpinner.style.display = 'inline-block';
+    setAuthLoading(true, 'login');
     if (loginErrorBanner) loginErrorBanner.style.display = 'none';
 
     try {
-      const res = await OxyAPI.login(email, password);
-      if (res.success && res.user) {
-        currentUser = res.user;
-        sessionStorage.setItem('oxysense_user', JSON.stringify(res.user));
-        showToast(`Signed in successfully as ${res.user.name || res.user.full_name}`);
-        showScreen('screen-dashboard');
-      } else {
-        if (loginErrorText) loginErrorText.textContent = res.error || 'Invalid credentials. Use @iilm.edu credentials.';
-        if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      const { data, error } = await client.auth.signInWithPassword({
+        email,
+        password
+      });
+
+      if (error) {
+        const msg = error.message.toLowerCase();
+        if (msg.includes('email not confirmed')) {
+          showAuthError('Your email address is unconfirmed. Please click the confirmation link sent to your Gmail inbox.');
+        } else if (msg.includes('invalid login credentials')) {
+          showAuthError('Invalid email or password. Please verify your credentials.');
+        } else {
+          showAuthError(error.message);
+        }
+        return;
       }
+
+      currentSession = data.session;
+      startInactivityTracker();
+      showToast('✓ Signed in successfully with Supabase');
+      showScreen('screen-dashboard');
     } catch (err) {
-      if (loginErrorText) loginErrorText.textContent = 'Connection error. Ensure the server is running.';
-      if (loginErrorBanner) loginErrorBanner.style.display = 'flex';
+      showAuthError(err.message || 'Connection error contacting Supabase authentication service.');
     } finally {
-      if (loginSubmitBtn) loginSubmitBtn.disabled = false;
-      if (loginBtnText) loginBtnText.style.display = 'inline';
-      if (loginSpinner) loginSpinner.style.display = 'none';
+      setAuthLoading(false, 'login');
     }
   });
 
-  // ═════════════════════════════════════════════════════════════════════════
-  // 5. DASHBOARD HEADER ACTIONS (Home & Logout)
-  // ═════════════════════════════════════════════════════════════════════════
+  // 2. Sign Up with Supabase (Email, Password, Name, emailRedirectTo)
+  registerForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fullName = regNameInput?.value.trim();
+    const email = regEmailInput?.value.trim();
+    const password = regPwdInput?.value || '';
+    const confirmPassword = regConfirmPwdInput?.value || '';
+
+    if (!fullName) {
+      showAuthError('Please enter your full name.');
+      return;
+    }
+
+    if (!email) {
+      showAuthError('Please enter a valid email address.');
+      return;
+    }
+
+    if (password.length < 6) {
+      showAuthError('Password must be at least 6 characters long.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      showAuthError('Passwords do not match.');
+      return;
+    }
+
+    const client = window.getSupabase?.();
+    if (!client || !window.isSupabaseConfigured?.()) {
+      showAuthError('Supabase is not configured yet. Paste your project URL & Anon Key into static/js/supabaseClient.js.');
+      return;
+    }
+
+    setAuthLoading(true, 'register');
+    if (loginErrorBanner) loginErrorBanner.style.display = 'none';
+
+    try {
+      const redirectUrl = window.location.origin;
+      const { data, error } = await client.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: fullName },
+          emailRedirectTo: redirectUrl
+        }
+      });
+
+      if (error) {
+        showAuthError(error.message);
+        return;
+      }
+
+      if (data.session) {
+        currentSession = data.session;
+        startInactivityTracker();
+        showToast(`Welcome, ${fullName}! Account created.`);
+        showScreen('screen-dashboard');
+      } else {
+        // Confirmation email dispatched
+        showAuthSuccess(`Confirmation link dispatched to ${email}! Please check your email inbox and click the verification link to log in.`);
+        showToast('Confirmation email dispatched! Check your email.');
+        switchToSignIn();
+      }
+    } catch (err) {
+      showAuthError(err.message || 'Failed to complete registration.');
+    } finally {
+      setAuthLoading(false, 'register');
+    }
+  });
+
+  // 3. Sign Out Action
+  document.getElementById('btn-dash-logout')?.addEventListener('click', async () => {
+    const client = window.getSupabase?.();
+    if (client) {
+      try {
+        await client.auth.signOut();
+      } catch (err) {
+        console.warn('Supabase signOut notice:', err);
+      }
+    }
+    currentSession = null;
+    stopInactivityTracker();
+    showToast('Signed out of clinical console.');
+    showScreen('screen-login');
+  });
+
   // Navigate back to Home page
   document.getElementById('btn-dash-home')?.addEventListener('click', () => {
     showScreen('screen-home');
   });
 
-  // Logout action
-  document.getElementById('btn-dash-logout')?.addEventListener('click', async () => {
-    try {
-      await OxyAPI.logout();
-    } catch (e) {
-      // Ignore network errors on logout
+  // 4. Session Persistence on Page Load & Auth State Listener
+  async function initSupabaseSession() {
+    const client = window.getSupabase?.();
+    if (!client || !window.isSupabaseConfigured?.()) {
+      return;
     }
-    currentUser = null;
-    sessionStorage.removeItem('oxysense_user');
-    showToast('Logged out successfully.');
-    showScreen('screen-home');
-  });
+
+    try {
+      const { data: { session }, error } = await client.auth.getSession();
+      if (session) {
+        currentSession = session;
+        updateDashboardUserProfile();
+        startInactivityTracker();
+        if (currentScreen === 'screen-login') {
+          showScreen('screen-dashboard');
+        }
+      }
+
+      client.auth.onAuthStateChange((event, session) => {
+        if (event === 'SIGNED_IN' && session) {
+          currentSession = session;
+          updateDashboardUserProfile();
+          startInactivityTracker();
+          if (currentScreen === 'screen-login') {
+            showScreen('screen-dashboard');
+          }
+        } else if (event === 'SIGNED_OUT') {
+          currentSession = null;
+          stopInactivityTracker();
+          if (currentScreen === 'screen-dashboard') {
+            showScreen('screen-login');
+          }
+        }
+      });
+    } catch (err) {
+      console.warn('Supabase session inspection error:', err);
+    }
+  }
+
+  // Initialize session on page load
+  initSupabaseSession();
 
   // ═════════════════════════════════════════════════════════════════════════
   // 6. DASHBOARD INTERNAL VIEW SWITCHING (Overview, Live, Fleet, etc.)
@@ -558,8 +643,6 @@ document.addEventListener('DOMContentLoaded', () => {
       loadHistoryTable();
     } else if (viewId === 'view-settings') {
       loadSettingsForm();
-    } else if (viewId === 'view-users') {
-      loadAdminUsers();
     }
 
     if (window.lucide) lucide.createIcons();
@@ -1442,123 +1525,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // ═════════════════════════════════════════════════════════════════════════
-  // 13B. INSTITUTIONAL USER MANAGEMENT (ADMIN ONLY)
-  // ═════════════════════════════════════════════════════════════════════════
-  async function loadAdminUsers() {
-    const tbody = document.getElementById('tbody-users');
-    if (!tbody) return;
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 20px;">Loading personnel directory...</td></tr>';
 
-    try {
-      const res = await OxyAPI.getAdminUsers();
-      if (!res.success || !res.users) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--status-critical); padding: 20px;">${res.error || 'Failed to load users'}</td></tr>`;
-        return;
-      }
-
-      if (res.users.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 20px;">No registered personnel found.</td></tr>';
-        return;
-      }
-
-      const isMainAdmin = Boolean(currentUser && (currentUser.is_main_admin || currentUser.role === 'MAIN_ADMIN'));
-
-      const renderRow = (u) => {
-        const isSelf = currentUser && currentUser.id === u.id;
-        let roleBadge = '<span class="badge-tag">Viewer</span>';
-        if (u.is_main_admin || u.role === 'MAIN_ADMIN') {
-          roleBadge = '<span class="badge-tag-ai" style="background: rgba(13, 148, 136, 0.25); color: #2dd4bf;">Main Admin</span>';
-        } else if (u.role === 'ADMIN') {
-          roleBadge = '<span class="badge-tag" style="background: rgba(2, 132, 199, 0.25); color: #38bdf8;">Admin</span>';
-        }
-
-        const verifyBadge = u.is_verified
-          ? '<span style="color: #34d399; font-weight: 600;">✓ Verified</span>'
-          : '<span style="color: #f59e0b; font-weight: 600;">⏳ Pending</span>';
-
-        const statusBadge = u.status === 'ACTIVE'
-          ? '<span class="status-pill status-normal" style="font-size: 0.72rem; padding: 2px 8px;">Active</span>'
-          : '<span class="status-pill status-critical" style="font-size: 0.72rem; padding: 2px 8px;">Suspended</span>';
-
-        let actionsHtml = '';
-        if (u.is_main_admin) {
-          actionsHtml = '<span style="color: var(--text-muted); font-size: 0.75rem;">System Owner</span>';
-        } else {
-          if (isMainAdmin) {
-            if (u.role === 'VIEWER') {
-              actionsHtml += `<button class="btn btn-sm btn-outline-teal btn-change-role" data-id="${u.id}" data-role="ADMIN" style="padding: 3px 8px; font-size: 0.72rem; margin-right: 6px;">Promote Admin</button>`;
-            } else if (u.role === 'ADMIN') {
-              actionsHtml += `<button class="btn btn-sm btn-outline-secondary btn-change-role" data-id="${u.id}" data-role="VIEWER" style="padding: 3px 8px; font-size: 0.72rem; margin-right: 6px;">Demote Viewer</button>`;
-            }
-          }
-
-          if (!isSelf) {
-            if (u.status === 'ACTIVE') {
-              actionsHtml += `<button class="btn btn-sm btn-outline-critical btn-change-status" data-id="${u.id}" data-status="SUSPENDED" style="padding: 3px 8px; font-size: 0.72rem;">Suspend</button>`;
-            } else {
-              actionsHtml += `<button class="btn btn-sm btn-outline-teal btn-change-status" data-id="${u.id}" data-status="ACTIVE" style="padding: 3px 8px; font-size: 0.72rem;">Activate</button>`;
-            }
-          }
-        }
-
-        return `
-          <tr style="border-bottom: 1px solid var(--border-color);">
-            <td style="padding: 12px; font-weight: 600;">${u.full_name || u.name}</td>
-            <td style="padding: 12px;"><code>${u.email}</code></td>
-            <td style="padding: 12px; color: var(--text-muted);">${u.created_at || '—'}</td>
-            <td style="padding: 12px; text-align: center;">${verifyBadge}</td>
-            <td style="padding: 12px; text-align: center;">${roleBadge}</td>
-            <td style="padding: 12px; text-align: center;">${statusBadge}</td>
-            <td style="padding: 12px; text-align: right;">${actionsHtml}</td>
-          </tr>
-        `;
-      };
-
-      tbody.innerHTML = res.users.map(renderRow).join('');
-
-      tbody.querySelectorAll('.btn-change-role').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const uId = btn.getAttribute('data-id');
-          const newRole = btn.getAttribute('data-role');
-          const r = await OxyAPI.modifyUserRole(uId, newRole);
-          if (r.success) {
-            showToast(r.message);
-            loadAdminUsers();
-          } else {
-            showToast(`Role update failed: ${r.error}`);
-          }
-        });
-      });
-
-      tbody.querySelectorAll('.btn-change-status').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const uId = btn.getAttribute('data-id');
-          const newStatus = btn.getAttribute('data-status');
-          const r = await OxyAPI.modifyUserStatus(uId, newStatus);
-          if (r.success) {
-            showToast(r.message);
-            loadAdminUsers();
-          } else {
-            showToast(`Status update failed: ${r.error}`);
-          }
-        });
-      });
-
-    } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--status-critical); padding: 20px;">Error loading users: ${err.message}</td></tr>`;
-    }
-  }
-
-  document.getElementById('btn-refresh-users')?.addEventListener('click', loadAdminUsers);
-  document.getElementById('input-users-search')?.addEventListener('input', (e) => {
-    const term = e.target.value.toLowerCase().trim();
-    const rows = document.querySelectorAll('#tbody-users tr');
-    rows.forEach(r => {
-      const text = r.textContent.toLowerCase();
-      r.style.display = text.includes(term) ? '' : 'none';
-    });
-  });
 
   // ═════════════════════════════════════════════════════════════════════════
   // 14. UTILITIES & TOASTS

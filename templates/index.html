@@ -117,7 +117,7 @@
             <i data-lucide="moon" class="moon-icon icon-sm"></i>
           </button>
           <button class="btn btn-primary" id="btn-nav-auth">
-            <i data-lucide="log-in"></i> <span id="nav-auth-text">Login</span>
+            <i data-lucide="layout-dashboard"></i> <span id="nav-auth-text">Dashboard</span>
           </button>
         </div>
       </div>
@@ -320,7 +320,7 @@
           <h5>Demonstration Access</h5>
           <p class="text-muted" style="font-size:0.8rem;">Ready to evaluate the multi-cylinder console?</p>
           <button class="btn btn-primary-soft btn-sm" id="btn-footer-login">
-            <i data-lucide="lock"></i> Staff Login
+            <i data-lucide="layout-dashboard"></i> Open Dashboard
           </button>
         </div>
       </div>
@@ -336,7 +336,7 @@
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════════════════ -->
-  <!-- 3. LOGIN PAGE -->
+  <!-- 3. SUPABASE AUTHENTICATION SCREEN -->
   <!-- ═══════════════════════════════════════════════════════════════════════ -->
   <div id="screen-login" class="app-screen login-screen">
     <div class="login-wrapper">
@@ -353,14 +353,26 @@
             </div>
             <h2>OxySense</h2>
           </div>
-          <h3>Staff Authentication</h3>
-          <p class="login-sub">Sign in to access the multi-cylinder monitoring dashboard</p>
+          <h3>Clinical Portal</h3>
+          <p class="login-sub">Sign in with Supabase Authentication to access real-time clinical monitoring</p>
+        </div>
+
+        <!-- Setup hint banner -->
+        <div class="alert-box alert-info" id="supabase-config-banner" style="display:none; margin-bottom: 14px; font-size: 0.8rem; padding: 10px; border-radius: 6px; background: rgba(14, 165, 233, 0.12); border: 1px solid rgba(14, 165, 233, 0.3); color: #38bdf8;">
+          <i data-lucide="info" style="width: 14px; height: 14px; display: inline-block; vertical-align: middle;"></i>
+          <span>Setup required: Add your Supabase credentials in <code>static/js/supabaseClient.js</code>.</span>
         </div>
 
         <!-- Error banner -->
         <div class="login-error-banner" id="login-error-banner" style="display:none;">
           <i data-lucide="alert-circle"></i>
-          <span id="login-error-text">Invalid email or password</span>
+          <span id="login-error-text">Authentication failed</span>
+        </div>
+
+        <!-- Success/Confirmation banner -->
+        <div class="alert-box alert-info" id="login-success-banner" style="display:none; margin-bottom: 14px; font-size: 0.82rem; padding: 10px; border-radius: 6px; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); color: #34d399;">
+          <i data-lucide="mail-check" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle;"></i>
+          <span id="login-success-text">Confirmation link dispatched! Please check your email inbox to verify your account.</span>
         </div>
 
         <!-- Auth Mode Toggle Tabs -->
@@ -369,20 +381,18 @@
           <button type="button" class="auth-tab-btn" id="tab-btn-register">Create Account</button>
         </div>
 
-        <!-- 1. DIRECT EMAIL & PASSWORD SIGN IN (Rootsathi Pattern) -->
+        <!-- 1. SIGN IN FORM -->
         <form id="form-login" class="login-form">
           <div class="form-group">
-            <label for="input-login-email">Authorized Email <span style="color: var(--teal-primary); font-size: 0.75rem;">(@iilm.edu)</span></label>
+            <label for="input-login-email">Email Address</label>
             <div class="input-icon-wrap">
               <i data-lucide="mail" class="input-icon"></i>
-              <input type="email" id="input-login-email" class="form-control" placeholder="name@iilm.edu" required autocomplete="username">
+              <input type="email" id="input-login-email" class="form-control" placeholder="doctor@hospital.org" required autocomplete="username">
             </div>
           </div>
 
           <div class="form-group">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <label for="input-login-password" style="margin-bottom: 0;">Password</label>
-            </div>
+            <label for="input-login-password">Password</label>
             <div class="input-icon-wrap">
               <i data-lucide="lock" class="input-icon"></i>
               <input type="password" id="input-login-password" class="form-control" placeholder="••••••••" required autocomplete="current-password">
@@ -393,7 +403,7 @@
           </div>
 
           <button type="submit" class="btn btn-primary btn-block" id="btn-login-submit">
-            <span id="login-btn-text">Sign In to Dashboard</span>
+            <span id="login-btn-text">Sign In</span>
             <span class="spinner-sm" id="login-spinner" style="display:none;"></span>
           </button>
 
@@ -402,23 +412,22 @@
           </div>
         </form>
 
-        <!-- 2. DIRECT EMAIL & PASSWORD SIGN UP (NO OTP) -->
+        <!-- 2. SIGN UP FORM -->
         <form id="form-register" class="login-form" style="display: none;">
           <div class="form-group">
             <label for="input-reg-name">Full Name</label>
             <div class="input-icon-wrap">
               <i data-lucide="user" class="input-icon"></i>
-              <input type="text" id="input-reg-name" class="form-control" placeholder="Full Name" required autocomplete="name">
+              <input type="text" id="input-reg-name" class="form-control" placeholder="Dr. Jane Doe" required autocomplete="name">
             </div>
           </div>
 
           <div class="form-group">
-            <label for="input-reg-email">Authorized Email <span style="color: var(--teal-primary); font-size: 0.75rem;">(@iilm.edu)</span></label>
+            <label for="input-reg-email">Email Address</label>
             <div class="input-icon-wrap">
               <i data-lucide="mail" class="input-icon"></i>
-              <input type="email" id="input-reg-email" class="form-control" placeholder="name@iilm.edu" required autocomplete="email">
+              <input type="email" id="input-reg-email" class="form-control" placeholder="doctor@hospital.org" required autocomplete="email">
             </div>
-            <small class="form-hint" style="color: #64748b; font-size: 0.76rem; margin-top: 4px; display: block;">Access restricted: Only institutional @iilm.edu email addresses are authorized.</small>
           </div>
 
           <div class="form-group">
@@ -441,7 +450,7 @@
           </div>
 
           <button type="submit" class="btn btn-primary btn-block" id="btn-register-submit">
-            <span id="register-btn-text">Create Account &amp; Sign In</span>
+            <span id="register-btn-text">Sign Up with Supabase</span>
             <span class="spinner-sm" id="register-spinner" style="display:none;"></span>
           </button>
 
@@ -454,7 +463,7 @@
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════════════════ -->
-  <!-- 4. EXISTING MULTI-CYLINDER DASHBOARD -->
+  <!-- 4. MULTI-CYLINDER CLINICAL DASHBOARD -->
   <!-- ═══════════════════════════════════════════════════════════════════════ -->
   <div id="screen-dashboard" class="app-screen dashboard-screen">
   <div class="app-container">
@@ -517,11 +526,6 @@
         <button class="nav-item" data-view="view-settings">
           <i data-lucide="settings"></i>
           <span>System Settings</span>
-        </button>
-        <button class="nav-item" data-view="view-users" id="nav-item-users" style="display: none;">
-          <i data-lucide="users"></i>
-          <span>User Management</span>
-          <span class="badge-tag-ai" style="font-size: 0.65rem; padding: 2px 6px;">Admin</span>
         </button>
       </nav>
 
@@ -884,53 +888,6 @@
                 </tbody>
               </table>
             </div>
-          </div>
-        </div>
-      </main>
-
-      <!-- ═══════════════════════════════════════════════════════════════════ -->
-      <!-- VIEW: USER MANAGEMENT (ADMIN ONLY) -->
-      <!-- ═══════════════════════════════════════════════════════════════════ -->
-      <main class="page-view" id="view-users" style="display: none;">
-        <div class="view-header-bar">
-          <div>
-            <h2>Institutional User Management</h2>
-            <p class="text-muted">Manage @iilm.edu verified personnel, assign administrative roles, and audit access.</p>
-          </div>
-          <div class="header-actions">
-            <button class="btn btn-secondary btn-sm" id="btn-refresh-users">
-              <i data-lucide="refresh-cw"></i> <span>Refresh Directory</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="card" style="margin-top: 16px;">
-          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-            <div class="card-title-group">
-              <h3>Registered Personnel Directory</h3>
-              <span class="card-subtitle">Restricted strictly to institutional domain: <code>@iilm.edu</code></span>
-            </div>
-            <div class="search-wrap" style="max-width: 280px; width: 100%;">
-              <input type="text" id="input-users-search" class="form-control" placeholder="Search by name or email...">
-            </div>
-          </div>
-          <div class="table-container" style="overflow-x: auto; margin-top: 12px;">
-            <table class="data-table" id="table-users" style="width: 100%; border-collapse: collapse;">
-              <thead>
-                <tr>
-                  <th style="text-align: left; padding: 12px;">Staff Name</th>
-                  <th style="text-align: left; padding: 12px;">Institutional Email</th>
-                  <th style="text-align: left; padding: 12px;">Registration Date</th>
-                  <th style="text-align: center; padding: 12px;">Verification</th>
-                  <th style="text-align: center; padding: 12px;">Assigned Role</th>
-                  <th style="text-align: center; padding: 12px;">Status</th>
-                  <th style="text-align: right; padding: 12px;">Administrative Actions</th>
-                </tr>
-              </thead>
-              <tbody id="tbody-users">
-                <!-- Dynamically populated via JS -->
-              </tbody>
-            </table>
           </div>
         </div>
       </main>
@@ -1378,6 +1335,8 @@
   <div class="toast-container" id="toast-container"></div>
 
   <!-- Application Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/static/js/supabaseClient.js"></script>
   <script src="/static/js/api.js"></script>
   <script src="/static/js/charts.js"></script>
   <script src="/static/js/app.js"></script>

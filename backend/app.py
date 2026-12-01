@@ -81,9 +81,38 @@ def index():
 # API Endpoints
 # ---------------------------------------------------------------------------
 
+def _sync_cloud_hardware_state():
+    """On Vercel serverless, sync hardware connect/disconnect state via Supabase Telemetry."""
+    if not os.environ.get("VERCEL") or telemetry_instance.config.get("simulation_mode"):
+        return
+    try:
+        cid = telemetry_instance.config["cylinder_id"]
+        latest_hw = (
+            Telemetry.query
+            .filter(Telemetry.cylinder_id.ilike(cid), Telemetry.data_source == "HARDWARE_ESP32")
+            .order_by(Telemetry.timestamp.desc())
+            .first()
+        )
+        now_utc = datetime.utcnow()
+        if latest_hw and latest_hw.timestamp and (now_utc - latest_hw.timestamp).total_seconds() <= 8.0:
+            telemetry_instance.current_pressure_bar = float(latest_hw.pressure_bar)
+            telemetry_instance.current_flow_lpm = float(latest_hw.flow_rate_lpm)
+            telemetry_instance.is_sensor_connected = True
+            telemetry_instance.hardware_active = True
+            telemetry_instance.last_hardware_time = datetime.now()
+            telemetry_instance.last_update = datetime.now()
+        else:
+            telemetry_instance.is_sensor_connected = False
+            telemetry_instance.hardware_active = False
+            telemetry_instance.current_pressure_bar = 0.0
+            telemetry_instance.current_flow_lpm = 0.0
+    except Exception:
+        pass
+
 @app.route("/api/overview", methods=["GET"])
 def get_overview():
     """Unified telemetry overview for top metric cards and status banner."""
+    _sync_cloud_hardware_state()
     payload = telemetry_instance.get_overview_payload()
     payload["hardware_bridge"] = hardware_bridge_state
     return jsonify(payload)
@@ -91,6 +120,7 @@ def get_overview():
 @app.route("/api/live-stream", methods=["GET"])
 def get_live_stream():
     """Tick forward simulation and return updated readings and recent history."""
+    _sync_cloud_hardware_state()
     telemetry_instance.tick_simulation()
     payload = telemetry_instance.get_overview_payload()
     payload["history"] = telemetry_instance.history

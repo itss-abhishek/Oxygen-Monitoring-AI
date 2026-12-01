@@ -60,13 +60,6 @@ class TelemetryState:
         self.history: List[Dict[str, Any]] = []
         self.alerts: List[Dict[str, Any]] = []
         self._init_default_alerts()
-        if os.environ.get("VERCEL"):
-            self.config["simulation_mode"] = True
-            self.is_sensor_connected = True
-            self._init_mock_history()
-            if self.history:
-                self.current_pressure_bar = self.history[-1]["pressure_bar"]
-                self.current_flow_lpm = self.history[-1]["flow_lpm"]
 
     def _init_mock_history(self):
         """Populate 30 minutes of realistic synthetic baseline telemetry."""
@@ -121,10 +114,10 @@ class TelemetryState:
             self.is_sensor_connected = False
             return
 
-        # Check real hardware connection (ESP32 via serial_bridge)
+        # Check real hardware connection (ESP32 via serial_bridge or HTTP)
         if self.hardware_active and self.last_hardware_time:
-            # If received packet within the last 3.5 seconds, mark hardware connected
-            if (now - self.last_hardware_time).total_seconds() <= 3.5:
+            # If received packet within the last 6.0 seconds, mark hardware connected
+            if (now - self.last_hardware_time).total_seconds() <= 6.0:
                 self.is_sensor_connected = True
                 status = self.classify_status()["level"]
                 ete = self.calculate_ete()
@@ -155,8 +148,8 @@ class TelemetryState:
                 self.hardware_active = False
                 return
 
-        # If user explicitly turned on simulation via Demonstration panel or in Vercel cloud
-        if self.config.get("simulation_mode", False) or os.environ.get("VERCEL"):
+        # If user explicitly turned on simulation via Demonstration panel
+        if self.config.get("simulation_mode", False):
             self.is_sensor_connected = True
             if self.simulation_scenario == "LOW_PRESSURE":
                 self.current_pressure_bar = max(0.0, self.current_pressure_bar - random.uniform(3.5, 6.0))

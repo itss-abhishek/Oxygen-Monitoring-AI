@@ -830,6 +830,7 @@ select option,
   justify-content: center;
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   border-radius: var(--radius-sm);
   background: #f1f5f9;
   border: 1px solid var(--border-light);
@@ -1170,7 +1171,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 28px;
+  gap: 16px;
+  padding: 0 24px;
   position: sticky;
   top: 0;
   z-index: 90;
@@ -1179,11 +1181,14 @@ body {
 .header-left {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .mobile-menu-btn {
   display: none;
+  flex-shrink: 0;
   background: transparent;
   border: none;
   font-size: 1.25rem;
@@ -1191,32 +1196,46 @@ body {
   color: var(--text-main);
 }
 
+.header-title-group {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .header-title-group h1 {
-  font-size: 1.3rem;
+  font-size: 1.25rem;
   font-weight: 700;
   color: var(--text-main);
   letter-spacing: -0.4px;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .header-subtitle {
-  font-size: 0.82rem;
+  display: block;
+  font-size: 0.78rem;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .status-pill {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px;
-  border-radius: 20px;
-  font-size: 0.82rem;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-size: 0.8rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   background-color: #f1f5f9;
 }
 
@@ -1243,34 +1262,40 @@ body {
 .status-dot {
   width: 8px;
   height: 8px;
+  flex-shrink: 0;
   border-radius: 50%;
   background-color: currentColor;
 }
 
 .demo-badge {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   background: #0f172a;
   color: #38bdf8;
-  padding: 5px 12px;
+  padding: 6px 10px;
   border-radius: 6px;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .clock-display {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   color: var(--text-muted);
   font-family: var(--font-mono);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .notification-wrap {
   position: relative;
+  flex-shrink: 0;
 }
 
 .icon-btn {
@@ -1312,13 +1337,15 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-left: 12px;
+  padding-left: 10px;
   border-left: 1px solid var(--border-light);
+  flex-shrink: 0;
 }
 
 .avatar {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   background: linear-gradient(135deg, #0284c7, #0d9488);
   color: #fff;
   border-radius: 50%;
@@ -1332,17 +1359,25 @@ body {
 .user-meta {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 175px;
 }
 
 .user-name {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .user-role {
   font-size: 0.72rem;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ═════════════════════════════════════════════════════════════════════════
@@ -3434,6 +3469,8 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
   background: #f1f5f9;
   color: #334155;
   border: 1px solid var(--border-light);
@@ -3454,12 +3491,14 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
   background: #fee2e2;
   color: #991b1b;
   border: 1px solid #fecaca;
   font-size: 0.8rem;
   font-weight: 600;
-  padding: 6px 12px;
+  padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.2s;
@@ -3753,8 +3792,17 @@ body {
     gap: 18px;
   }
   .top-header {
-    padding: 0 20px;
-    gap: 12px;
+    padding: 0 18px;
+    gap: 10px;
+  }
+  .header-subtitle {
+    display: none;
+  }
+  .header-right {
+    gap: 8px;
+  }
+  .user-meta {
+    max-width: 135px;
   }
   .page-view {
     padding: 24px 24px;

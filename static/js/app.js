@@ -12,12 +12,71 @@ document.addEventListener('DOMContentLoaded', () => {
   // STATE MANAGEMENT
   // ═════════════════════════════════════════════════════════════════════════
   let streamInterval = null;
+  let clockInterval = null;
   let isStreaming = true;
   let currentView = 'view-overview';
   let currentScreen = 'screen-splash';
   let currentSession = null;
   let inactivityTimer = null;
   const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000; // 15-Minute Inactivity Auto-Logout
+
+  function formatLocalTime(isoStr, fallbackStr = '--:--:--') {
+    if (isoStr) {
+      const normalized = /[Zz]|[+-]\d{2}:\d{2}$/.test(isoStr) ? isoStr : `${isoStr}Z`;
+      const d = new Date(normalized);
+      if (!Number.isNaN(d.getTime())) {
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      }
+    }
+    if (fallbackStr && fallbackStr.includes(' ')) {
+      return fallbackStr.split(' ')[1];
+    }
+    return fallbackStr || '--:--:--';
+  }
+
+  function formatLocalDateTime(isoStr, fallbackStr = '') {
+    if (isoStr) {
+      const normalized = /[Zz]|[+-]\d{2}:\d{2}$/.test(isoStr) ? isoStr : `${isoStr}Z`;
+      const d = new Date(normalized);
+      if (!Number.isNaN(d.getTime())) {
+        return d.toLocaleString([], {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        });
+      }
+    }
+    return fallbackStr;
+  }
+
+  function updateLiveClockDisplay() {
+    const clockEl = document.getElementById('live-clock');
+    if (clockEl) {
+      clockEl.textContent = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      });
+    }
+  }
+
+  function startLiveClock() {
+    updateLiveClockDisplay();
+    if (clockInterval) clearInterval(clockInterval);
+    clockInterval = setInterval(updateLiveClockDisplay, 1000);
+  }
+
+  function stopLiveClock() {
+    if (clockInterval) {
+      clearInterval(clockInterval);
+      clockInterval = null;
+    }
+  }
 
   // ═════════════════════════════════════════════════════════════════════════
   // 1. SCREEN ROUTER & NAVIGATION FLOW (ROUTE PROTECTION)
@@ -52,16 +111,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // Update screen-specific states
     if (screenId === 'screen-home') {
       stopStreaming();
+      stopLiveClock();
       updateHomeAuthState();
       OxyCharts.initHomePreviewChart();
       window.scrollTo(0, 0);
     } else if (screenId === 'screen-dashboard') {
       updateDashboardUserProfile();
       OxyCharts.initOverviewCharts();
+      startLiveClock();
       startStreaming();
       window.scrollTo(0, 0);
     } else if (screenId === 'screen-login') {
       stopStreaming();
+      stopLiveClock();
       const errBanner = document.getElementById('login-error-banner');
       if (errBanner) errBanner.style.display = 'none';
       const successBanner = document.getElementById('login-success-banner');
@@ -903,7 +965,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Clock & Connection
     const clockEl = document.getElementById('live-clock');
-    if (clockEl) clockEl.textContent = data.device.last_update || '--:--:--';
+    if (clockEl) {
+      updateLiveClockDisplay();
+      const syncLocal = formatLocalTime(data.device.last_update_iso, data.device.last_update);
+      clockEl.title = `Last telemetry sync: ${syncLocal}`;
+    }
 
     const pill = document.getElementById('esp32-status-pill');
     const pillText = document.getElementById('esp32-status-text');
@@ -1237,7 +1303,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <div>
                 <div class="alert-title">${a.title}</div>
                 <div class="alert-desc">${a.description}</div>
-                <div class="alert-meta">Timestamp: ${a.timestamp} · Severity: ${a.severity}</div>
+                <div class="alert-meta">Timestamp: ${formatLocalTime(a.iso_time, a.timestamp)} · Severity: ${a.severity}</div>
               </div>
             </div>
             <button class="btn btn-outline-sm btn-ack-alert" data-id="${a.id}">
@@ -1260,7 +1326,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div>
               <div class="alert-title">${a.title}</div>
               <div class="alert-desc">${a.description}</div>
-              <div class="alert-meta">Logged: ${a.timestamp} · Acknowledged by Ward Staff</div>
+              <div class="alert-meta">Logged: ${formatLocalTime(a.iso_time, a.timestamp)} · Acknowledged by Ward Staff</div>
             </div>
           </div>
         `;
@@ -1350,7 +1416,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (engFull) engFull.textContent = data.engine;
       if (engTag) engTag.textContent = data.is_llm_active ? 'Groq Cloud LLM' : 'Rule Engine';
-      if (timeEl) timeEl.textContent = `Last analyzed: ${data.timestamp}${data.diagnostic && data.diagnostic.latency_ms ? ` (${data.diagnostic.latency_ms}ms)` : ''}`;
+      if (timeEl) timeEl.textContent = `Last analyzed: ${formatLocalDateTime(data.timestamp_iso, data.timestamp)}${data.diagnostic && data.diagnostic.latency_ms ? ` (${data.diagnostic.latency_ms}ms)` : ''}`;
       if (mainSum) mainSum.textContent = data.summary;
       if (ovSum) ovSum.textContent = data.summary;
 
@@ -1457,7 +1523,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const reversed = [...points].reverse();
     reversed.forEach(p => {
       const tr = document.createElement('tr');
-      const timeDisplay = p.timestamp ? (p.timestamp.includes(' ') ? p.timestamp.split(' ')[1] : p.timestamp) : '--:--';
+      const timeDisplay = formatLocalTime(p.iso_time, p.timestamp ? (p.timestamp.includes(' ') ? p.timestamp.split(' ')[1] : p.timestamp) : '--:--');
       const pPsi = p.pressure_psi ?? Math.round((p.pressure_bar || 0) * 14.5038);
       const fLpm = (p.flow_rate_lpm ?? p.flow_lpm ?? 0).toFixed(2);
       const remPct = p.remaining_pct ?? Math.round(((p.pressure_bar || 0) / 200.0) * 100);

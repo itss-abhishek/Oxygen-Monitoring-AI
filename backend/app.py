@@ -9,7 +9,7 @@ import json
 import time
 import secrets
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -101,6 +101,7 @@ def _sync_cloud_hardware_state():
             telemetry_instance.hardware_active = True
             telemetry_instance.last_hardware_time = datetime.now()
             telemetry_instance.last_update = datetime.now()
+            telemetry_instance.last_update_utc = latest_hw.timestamp.replace(tzinfo=timezone.utc)
         else:
             telemetry_instance.is_sensor_connected = False
             telemetry_instance.hardware_active = False
@@ -146,7 +147,7 @@ def get_history():
                     p_bar = round(float(r.pressure_bar), 1)
                     f_lpm = round(float(r.flow_rate_lpm), 2)
                     ts_str = r.timestamp.strftime("%H:%M:%S") if r.timestamp else ""
-                    iso_str = r.timestamp.isoformat() if r.timestamp else ""
+                    iso_str = r.timestamp.replace(tzinfo=timezone.utc).isoformat() if r.timestamp else ""
                     rem_pct = round((p_bar / 200.0) * 100, 1)
                     ete_m = round((db_cyl.capacity_l or 660.0) * (p_bar / 200.0) / max(0.1, f_lpm), 1) if p_bar > 0 and f_lpm > 0 else 0
                     stat = "NORMAL"
@@ -728,6 +729,7 @@ def process_telemetry_payload(data: dict) -> int:
             telemetry_instance.last_hardware_time = datetime.now()
             telemetry_instance.config["simulation_mode"] = False
             telemetry_instance.last_update = datetime.now()
+            telemetry_instance.last_update_utc = datetime.now(timezone.utc)
 
     return updated_count
 

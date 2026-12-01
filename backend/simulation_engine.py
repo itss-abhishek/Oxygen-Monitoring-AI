@@ -11,7 +11,7 @@ Contains:
 import os
 import random
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
 
 try:
@@ -56,6 +56,7 @@ class TelemetryState:
         self.hardware_active = False
         self.last_hardware_time = None
         self.last_update = datetime.now()
+        self.last_update_utc = datetime.now(timezone.utc)
         self.simulation_scenario = "NORMAL"  # "NORMAL", "LOW_PRESSURE", "SENSOR_DISCONNECTED"
         self.history: List[Dict[str, Any]] = []
         self.alerts: List[Dict[str, Any]] = []
@@ -108,7 +109,9 @@ class TelemetryState:
     def tick_simulation(self):
         """Advances the telemetry state based strictly on ESP32 hardware presence."""
         now = datetime.now()
+        now_utc = datetime.now(timezone.utc)
         self.last_update = now
+        self.last_update_utc = now_utc
 
         if self.simulation_scenario == "SENSOR_DISCONNECTED":
             self.is_sensor_connected = False
@@ -130,7 +133,7 @@ class TelemetryState:
                 # Append live point to history
                 self.history.append({
                     "timestamp": now.strftime("%H:%M:%S"),
-                    "iso_time": now.isoformat(),
+                    "iso_time": now_utc.isoformat(),
                     "pressure_bar": hw_p_bar,
                     "pressure_psi": round(hw_p_bar * 14.5038, 0),
                     "flow_lpm": hw_flow,
@@ -162,7 +165,7 @@ class TelemetryState:
             self._check_automatic_alerts(status)
             self.history.append({
                 "timestamp": now.strftime("%H:%M:%S"),
-                "iso_time": now.isoformat(),
+                "iso_time": now_utc.isoformat(),
                 "pressure_bar": round(self.current_pressure_bar, 1),
                 "pressure_psi": round(self.current_pressure_bar * 14.5038, 0),
                 "flow_lpm": round(self.current_flow_lpm, 2),
@@ -182,7 +185,7 @@ class TelemetryState:
         # Append to live history (keep last 60 points)
         self.history.append({
             "timestamp": now.strftime("%H:%M:%S"),
-            "iso_time": now.isoformat(),
+            "iso_time": now_utc.isoformat(),
             "pressure_bar": round(self.current_pressure_bar, 1),
             "pressure_psi": round(self.current_pressure_bar * 14.5038, 0),
             "flow_lpm": round(self.current_flow_lpm, 2),
@@ -299,21 +302,24 @@ class TelemetryState:
         self.is_sensor_connected = True
         self.simulation_scenario = "NORMAL"
         self.last_update = datetime.now()
+        self.last_update_utc = datetime.now(timezone.utc)
 
         # Seed chart history for this cylinder with realistic dynamic curve
         now = datetime.now()
+        now_utc = datetime.now(timezone.utc)
         self.history = []
         p = min(200.0, self.current_pressure_bar + 2.5)
         base_flow = self.current_flow_lpm
         for i in range(25, -1, -1):
             ts = now - timedelta(seconds=i * 5)
+            ts_utc = now_utc - timedelta(seconds=i * 5)
             p = max(0.0, p - 0.1)
             flow_sample = round(base_flow, 2)
             p_sample = max(0.0, round(p, 1))
             ete_calc = self._calc_ete_minutes(p_sample, flow_sample, self.config["cylinder_capacity_litres"], self.config["max_pressure_bar"])
             self.history.append({
                 "timestamp": ts.strftime("%H:%M:%S"),
-                "iso_time": ts.isoformat(),
+                "iso_time": ts_utc.isoformat(),
                 "pressure_bar": p_sample,
                 "pressure_psi": round(p_sample * 14.5038, 0),
                 "flow_lpm": flow_sample,
@@ -466,7 +472,8 @@ class TelemetryState:
                 "pressure_sensor_status": "OK" if self.is_sensor_connected else "FAULT",
                 "flow_sensor_status": "OK" if self.is_sensor_connected else "FAULT",
                 "data_source": data_source,
-                "last_update": self.last_update.strftime("%H:%M:%S")
+                "last_update": self.last_update.strftime("%H:%M:%S"),
+                "last_update_iso": (self.last_update_utc if getattr(self, "last_update_utc", None) else datetime.now(timezone.utc)).isoformat()
             },
             "pressure": {
                 "value": pressure_val,
@@ -628,6 +635,7 @@ def generate_ai_insights(
         "engine": engine_used,
         "is_llm_active": bool(llm_output),
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "timestamp_iso": datetime.now(timezone.utc).isoformat(),
         "summary": summary,
         "detected_conditions": conditions,
         "operational_suggestions": actions,

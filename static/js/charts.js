@@ -464,7 +464,16 @@ const OxyCharts = {
   updateFromHistory(historyPoints, prescribedFlow = 2.0) {
     if (!historyPoints || !historyPoints.length) return;
 
-    const labels = historyPoints.map(p => p.timestamp || '');
+    const labels = historyPoints.map(p => {
+      if (p.iso_time) {
+        const normalized = /[Zz]|[+-]\d{2}:\d{2}$/.test(p.iso_time) ? p.iso_time : `${p.iso_time}Z`;
+        const d = new Date(normalized);
+        if (!Number.isNaN(d.getTime())) {
+          return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        }
+      }
+      return p.timestamp || '';
+    });
     const pressures = historyPoints.map(p => (typeof p.pressure_psi === 'number' ? p.pressure_psi : Math.round((p.pressure_bar || 0) * 14.5038)));
     const flows = historyPoints.map(p => (typeof p.flow_lpm === 'number' ? p.flow_lpm : 0.0));
     

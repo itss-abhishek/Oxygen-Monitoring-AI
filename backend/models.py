@@ -3,7 +3,7 @@ backend/models.py — SQLAlchemy Database Models for OxySense
 IoT-Enabled Smart Oxygen Cylinder Monitoring System with AI-Driven Healthcare Recommendations.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
@@ -84,7 +84,8 @@ class Cylinder(db.Model):
             "ete": ete_str,
             "data_source": self.data_source,
             "is_simulated": self.is_simulated,
-            "last_updated": self.last_updated.strftime("%Y-%m-%d %H:%M:%S") if self.last_updated else "Just now"
+            "last_updated": self.last_updated.strftime("%Y-%m-%d %H:%M:%S") if self.last_updated else "Just now",
+            "last_updated_iso": self.last_updated.replace(tzinfo=timezone.utc).isoformat() if self.last_updated else ""
         }
 
 
@@ -118,7 +119,7 @@ class Telemetry(db.Model):
             "flow_rate_lpm": round(max(0.0, float(self.flow_rate_lpm)), 2),
             "battery_percentage": self.battery_percentage,
             "timestamp": self.timestamp.strftime("%Y-%m-%d %H:%M:%S") if self.timestamp else "",
-            "iso_time": self.timestamp.isoformat() if self.timestamp else "",
+            "iso_time": self.timestamp.replace(tzinfo=timezone.utc).isoformat() if self.timestamp else "",
             "is_simulated": self.is_simulated,
             "data_source": self.data_source
         }
@@ -151,6 +152,7 @@ class Alert(db.Model):
             "message": self.message,
             "description": self.message,
             "timestamp": self.created_at.strftime("%H:%M:%S") if self.created_at else "",
+            "iso_time": self.created_at.replace(tzinfo=timezone.utc).isoformat() if self.created_at else "",
             "created_at": self.created_at.strftime("%Y-%m-%d %H:%M:%S") if self.created_at else "",
             "is_resolved": self.is_resolved,
             "acknowledged": self.is_resolved

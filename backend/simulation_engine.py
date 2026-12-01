@@ -116,8 +116,8 @@ class TelemetryState:
 
         # Check real hardware connection (ESP32 via serial_bridge or HTTP)
         if self.hardware_active and self.last_hardware_time:
-            # If received packet within the last 6.0 seconds, mark hardware connected
-            if (now - self.last_hardware_time).total_seconds() <= 6.0:
+            # If received packet within the last 15.0 seconds, mark hardware connected
+            if (now - self.last_hardware_time).total_seconds() <= 15.0:
                 self.is_sensor_connected = True
                 status = self.classify_status()["level"]
                 ete = self.calculate_ete()

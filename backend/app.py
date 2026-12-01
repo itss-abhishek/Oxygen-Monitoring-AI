@@ -94,7 +94,7 @@ def _sync_cloud_hardware_state():
             .first()
         )
         now_utc = datetime.utcnow()
-        if latest_hw and latest_hw.timestamp and (now_utc - latest_hw.timestamp).total_seconds() <= 8.0:
+        if latest_hw and latest_hw.timestamp and (now_utc - latest_hw.timestamp).total_seconds() <= 20.0:
             telemetry_instance.current_pressure_bar = float(latest_hw.pressure_bar)
             telemetry_instance.current_flow_lpm = float(latest_hw.flow_rate_lpm)
             telemetry_instance.is_sensor_connected = True

@@ -19,21 +19,37 @@
  */
 
 #include <Arduino.h>
-#include "BluetoothSerial.h"
-
-BluetoothSerial SerialBT;
 
 // ------------------------------------------------------------------------------
-// Optional Wi-Fi Configuration (Set ENABLE_WIFI to true if using Wi-Fi)
+// Cloud Wi-Fi & HTTPS Configuration (Vercel + Supabase)
 // ------------------------------------------------------------------------------
-#define ENABLE_WIFI false
+#define ENABLE_WIFI true
+#define ENABLE_BT   false   // Set true only if using Huge APP partition for Bluetooth
+
+#if ENABLE_BT
+  #include "BluetoothSerial.h"
+  BluetoothSerial SerialBT;
+#endif
 
 #if ENABLE_WIFI
   #include <WiFi.h>
+  #include <WiFiMulti.h>
+  #include <WiFiClientSecure.h>
   #include <HTTPClient.h>
-  const char* WIFI_SSID     = "YOUR_WIFI_NAME";
-  const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-  const char* SERVER_URL    = "http://192.168.1.9:5000/api/telemetry"; // Your laptop IP
+
+  WiFiMulti wifiMulti;
+
+  // 1. Apna Room Wi-Fi aur Mobile Hotspot Name/Password yahan daalein:
+  const char* WIFI_1_SSID = "Airtel_I-393";
+  const char* WIFI_1_PASS = "Boyspg@2025";
+  const char* WIFI_2_SSID = "xyz29486";
+  const char* WIFI_2_PASS = "2444666666";
+  const char* WIFI_3_SSID = "realme 6i";
+  const char* WIFI_3_PASS = "123456780";
+
+  // 2. Live Vercel Endpoint & Security Key (matches backend/app.py):
+  const char* SERVER_URL = "https://oxygen-monitoring-ai.vercel.app/api/telemetry";
+  const char* ESP32_KEY  = "OxySense-Hardware-SecKey-2026";
 #endif
 
 // ------------------------------------------------------------------------------
@@ -63,15 +79,22 @@ CylinderNode fleet[6] = {
 };
 
 unsigned long lastSendTime = 0;
-const unsigned long SEND_INTERVAL_MS = 2000; // Send every 2 seconds
+const unsigned long SEND_INTERVAL_MS = 3000; // Send every 3 seconds
+
+#if ENABLE_WIFI
+  // Persistent TLS client prevents 40KB heap thrashing every loop iteration
+  WiFiClientSecure secureClient;
+#endif
 
 // ------------------------------------------------------------------------------
 // Setup
 // ------------------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
+#if ENABLE_BT
   SerialBT.begin("OxySense-ESP32");
   Serial.println("Bluetooth Serial started: OxySense-ESP32");
+#endif
   pinMode(LED_PIN, OUTPUT);
   pinMode(SENSOR_PIN, INPUT);
 
@@ -83,19 +106,26 @@ void setup() {
   Serial.println("=================================================");
 
 #if ENABLE_WIFI
-  Serial.print("Connecting to Wi-Fi: ");
-  Serial.println(WIFI_SSID);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false); // Prevent Wi-Fi modem power-save drops & TLS timeouts
+  WiFi.setAutoReconnect(true);
+  secureClient.setInsecure(); // Skip root CA pinning for Vercel HTTPS
+  secureClient.setTimeout(8); // 8s socket/TLS timeout for serverless cold starts
+  wifiMulti.addAP(WIFI_1_SSID, WIFI_1_PASS);
+  wifiMulti.addAP(WIFI_2_SSID, WIFI_2_PASS);
+  wifiMulti.addAP(WIFI_3_SSID, WIFI_3_PASS);
+
+  Serial.print("Connecting to Wi-Fi");
   int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 20) {
+  while (wifiMulti.run() != WL_CONNECTED && attempts < 20) {
     delay(500);
     Serial.print(".");
     attempts++;
   }
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("\n[Wi-Fi] Connected! IP: " + WiFi.localIP().toString());
+    Serial.println("\n[Wi-Fi] Connected to: " + WiFi.SSID() + " | IP: " + WiFi.localIP().toString());
   } else {
-    Serial.println("\n[Wi-Fi] Not connected. Falling back to USB Serial mode.");
+    Serial.println("\n[Wi-Fi] Not connected yet. Will retry automatically; USB Serial active.");
   }
 #endif
 }
@@ -104,6 +134,11 @@ void setup() {
 // Loop
 // ------------------------------------------------------------------------------
 void loop() {
+#if ENABLE_WIFI
+  // Maintain Wi-Fi state continuously in background between sends
+  wifiMulti.run();
+#endif
+
   unsigned long now = millis();
   if (now - lastSendTime >= SEND_INTERVAL_MS) {
     lastSendTime = now;
@@ -134,22 +169,30 @@ void loop() {
       if (fleet[i].pressure_bar < 0.0) fleet[i].pressure_bar = 0.0;
     }
 
-    // 2. Build Multi-Cylinder JSON Payload
-    String json = "{\"cylinders\":[";
+    // 2. Build Multi-Cylinder JSON Payload (reserved buffer prevents heap fragmentation)
+    String json;
+    json.reserve(640);
+    json += "{\"cylinders\":[";
     for (int i = 0; i < 6; i++) {
       json += "{";
-      json += "\"cylinder_id\":\"" + String(fleet[i].id) + "\",";
-      json += "\"pressure_bar\":" + String(fleet[i].pressure_bar, 1) + ",";
-      json += "\"flow_lpm\":" + String(fleet[i].flow_lpm, 1) + ",";
-      json += "\"battery_pct\":" + String(fleet[i].battery_pct);
+      json += "\"cylinder_id\":\"";
+      json += fleet[i].id;
+      json += "\",\"pressure_bar\":";
+      json += String(fleet[i].pressure_bar, 1);
+      json += ",\"flow_lpm\":";
+      json += String(fleet[i].flow_lpm, 1);
+      json += ",\"battery_pct\":";
+      json += String(fleet[i].battery_pct);
       json += "}";
       if (i < 5) json += ",";
     }
     json += "]}";
 
-    // 3. Output to USB Serial & Bluetooth Serial
+    // 3. Output to USB Serial (and optional Bluetooth)
     Serial.println(json);
+#if ENABLE_BT
     SerialBT.println(json);
+#endif
 
     // 4. Blink Status LED
     digitalWrite(LED_PIN, HIGH);
@@ -157,15 +200,23 @@ void loop() {
     digitalWrite(LED_PIN, LOW);
 
 #if ENABLE_WIFI
-    if (WiFi.status() == WL_CONNECTED) {
+    if (WiFi.status() == WL_CONNECTED || wifiMulti.run() == WL_CONNECTED) {
       HTTPClient http;
-      http.begin(SERVER_URL);
-      http.addHeader("Content-Type", "application/json");
-      int httpCode = http.POST(json);
-      if (httpCode > 0) {
-        // Serial.printf("[HTTP] POST response: %d\n", httpCode);
+      http.setReuse(true);
+      http.setTimeout(8000);
+      if (http.begin(secureClient, SERVER_URL)) {
+        http.addHeader("Content-Type", "application/json");
+        http.addHeader("X-ESP32-KEY", ESP32_KEY);
+        int httpCode = http.POST(json);
+        if (httpCode <= 0) {
+          // Reset TLS socket once on transport failure so next cycle opens fresh socket
+          secureClient.stop();
+        }
+        Serial.printf("[Vercel] POST status: %d | CYL-ICU-101: %.1f bar\n", httpCode, fleet[0].pressure_bar);
+        http.end();
       }
-      http.end();
+    } else {
+      Serial.println("[Wi-Fi] Searching for saved Wi-Fi / Hotspot...");
     }
 #endif
   }

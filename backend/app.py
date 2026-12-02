@@ -85,7 +85,8 @@ def _sync_cloud_hardware_state():
     """On Vercel serverless, sync hardware connect/disconnect state via Supabase Telemetry."""
     if not os.environ.get("VERCEL") or telemetry_instance.config.get("simulation_mode"):
         return
-    try:
+
+    def _run_sync():
         cid = telemetry_instance.config["cylinder_id"]
         latest_hw = (
             Telemetry.query
@@ -94,7 +95,7 @@ def _sync_cloud_hardware_state():
             .first()
         )
         now_utc = datetime.utcnow()
-        if latest_hw and latest_hw.timestamp and (now_utc - latest_hw.timestamp).total_seconds() <= 20.0:
+        if latest_hw and latest_hw.timestamp and (now_utc - latest_hw.timestamp).total_seconds() <= 30.0:
             telemetry_instance.current_pressure_bar = float(latest_hw.pressure_bar)
             telemetry_instance.current_flow_lpm = float(latest_hw.flow_rate_lpm)
             telemetry_instance.is_sensor_connected = True
@@ -102,13 +103,49 @@ def _sync_cloud_hardware_state():
             telemetry_instance.last_hardware_time = datetime.now()
             telemetry_instance.last_update = datetime.now()
             telemetry_instance.last_update_utc = latest_hw.timestamp.replace(tzinfo=timezone.utc)
+
+            # Hydrate cold-Lambda history from DB so charts stay continuous across serverless instances
+            if not telemetry_instance.history:
+                recent_pts = (
+                    Telemetry.query
+                    .filter(Telemetry.cylinder_id.ilike(cid))
+                    .order_by(Telemetry.timestamp.desc())
+                    .limit(25)
+                    .all()
+                )
+                cap_l = telemetry_instance.config.get("cylinder_capacity_litres", 660.0)
+                max_p = telemetry_instance.config.get("max_pressure_bar", 200.0)
+                for r in reversed(recent_pts):
+                    p_b = round(float(r.pressure_bar), 1)
+                    f_l = round(float(r.flow_rate_lpm), 2)
+                    ete_m = round((cap_l * (p_b / max_p)) / f_l, 1) if (p_b > 0 and f_l > 0 and max_p > 0) else 0
+                    telemetry_instance.history.append({
+                        "timestamp": r.timestamp.strftime("%H:%M:%S") if r.timestamp else "",
+                        "iso_time": r.timestamp.replace(tzinfo=timezone.utc).isoformat() if r.timestamp else "",
+                        "pressure_bar": p_b,
+                        "pressure_psi": round(p_b * 14.5038, 0),
+                        "flow_lpm": f_l,
+                        "remaining_pct": round((p_b / max_p) * 100, 1) if max_p > 0 else 0,
+                        "ete_minutes": ete_m,
+                        "status": classify_cylinder_status(p_b, True)
+                    })
         else:
             telemetry_instance.is_sensor_connected = False
             telemetry_instance.hardware_active = False
             telemetry_instance.current_pressure_bar = 0.0
             telemetry_instance.current_flow_lpm = 0.0
+
+    try:
+        _run_sync()
     except Exception:
-        pass
+        try:
+            db.session.rollback()
+            _run_sync()
+        except Exception:
+            try:
+                db.session.rollback()
+            except Exception:
+                pass
 
 @app.route("/api/overview", methods=["GET"])
 def get_overview():
@@ -608,8 +645,9 @@ def classify_cylinder_status(pressure_bar, is_connected=True):
     return "NORMAL"
 
 def process_telemetry_payload(data: dict) -> int:
-    """Processes incoming ESP32 multi-cylinder telemetry (from HTTP or automatic USB serial thread)."""
+    """Processes incoming ESP32 multi-cylinder telemetry (batched in a single DB transaction)."""
     now_str = datetime.now().strftime("%H:%M:%S")
+    now_utc = datetime.utcnow()
 
     cyl_list = data.get("cylinders")
     if not cyl_list:
@@ -621,25 +659,29 @@ def process_telemetry_payload(data: dict) -> int:
         else:
             cyl_list = []
 
+    parsed_items = []
     updated_count = 0
     for cyl in cyl_list:
         cid = cyl.get("cylinder_id")
+        if not cid:
+            continue
         raw_p = float(cyl.get("pressure_bar", 0.0))
         raw_f = float(cyl.get("flow_lpm", 2.0))
         batt = max(0, min(100, int(cyl.get("battery_pct", 90))))
 
         # Physical constraints & Auto-Recovery:
-        # If legacy ESP32 code drifted negative (< 0), auto-recover cylinder to full refilled pressure
         if raw_p < 0.0:
             p_bar = NOMINAL_REFILL_PRESSURES.get(cid, 160.0)
             f_lpm = max(0.5, raw_f)
         elif raw_p == 0.0:
-            # Gauge pressure reaches 0 -> STOP AT 0 (empty cylinder)
             p_bar = 0.0
             f_lpm = 0.0
         else:
             p_bar = raw_p
             f_lpm = max(0.0, raw_f)
+
+        status_calc = classify_cylinder_status(p_bar, True)
+        parsed_items.append((cid, p_bar, f_lpm, batt, status_calc))
 
         # Update matching cylinder in MOCK_CYLINDERS
         for c in MOCK_CYLINDERS:
@@ -648,18 +690,35 @@ def process_telemetry_payload(data: dict) -> int:
                 c["pressure_psi"] = round(p_bar * 14.5038, 1)
                 c["flow_lpm"] = round(f_lpm, 2)
                 c["battery_pct"] = batt
-                c["status"] = classify_cylinder_status(p_bar, True)
+                c["status"] = status_calc
                 c["ete"] = calculate_cylinder_ete(c.get("capacity_l", 660), p_bar, f_lpm)
                 c["last_updated"] = f"ESP32 ({now_str})"
                 updated_count += 1
                 break
 
-        # Persist to SQLite database (Cylinder state + separate historical Telemetry point)
-        try:
-            def _persist_to_sqlite():
-                db_c = Cylinder.query.filter(Cylinder.cylinder_id.ilike(cid)).first()
-                status_calc = classify_cylinder_status(p_bar, True)
-                now_utc = datetime.utcnow()
+        # If primary cylinder, mirror to telemetry_instance
+        if cid == telemetry_instance.config["cylinder_id"]:
+            telemetry_instance.current_pressure_bar = p_bar
+            telemetry_instance.current_flow_lpm = f_lpm
+            telemetry_instance.is_sensor_connected = True
+            telemetry_instance.hardware_active = True
+            telemetry_instance.last_hardware_time = datetime.now()
+            telemetry_instance.config["simulation_mode"] = False
+            telemetry_instance.last_update = datetime.now()
+            telemetry_instance.last_update_utc = datetime.now(timezone.utc)
+
+    # Batch-persist all cylinders & telemetry points in ONE commit (prevents Postgres round-trip timeouts)
+    if parsed_items:
+        def _persist_batch():
+            existing_map = {c.cylinder_id.upper(): c for c in Cylinder.query.all()}
+            unresolved_cids = {
+                a.cylinder_id.upper()
+                for a in Alert.query.filter_by(is_resolved=False).all()
+            }
+
+            new_cyls = []
+            for cid, p_bar, f_lpm, batt, status_calc in parsed_items:
+                db_c = existing_map.get(cid.upper())
                 if not db_c:
                     db_c = Cylinder(
                         cylinder_id=cid,
@@ -672,7 +731,8 @@ def process_telemetry_payload(data: dict) -> int:
                         last_updated=now_utc
                     )
                     db.session.add(db_c)
-                    db.session.flush()
+                    existing_map[cid.upper()] = db_c
+                    new_cyls.append(db_c)
                 else:
                     db_c.pressure_bar = round(p_bar, 1)
                     db_c.flow_rate_lpm = round(f_lpm, 2)
@@ -680,8 +740,12 @@ def process_telemetry_payload(data: dict) -> int:
                     db_c.status = status_calc
                     db_c.last_updated = now_utc
 
-                # Historical telemetry record (persisted separately)
-                t_record = Telemetry(
+            if new_cyls:
+                db.session.flush()
+
+            for cid, p_bar, f_lpm, batt, status_calc in parsed_items:
+                db_c = existing_map[cid.upper()]
+                db.session.add(Telemetry(
                     cylinder_db_id=db_c.id,
                     cylinder_id=db_c.cylinder_id,
                     pressure_bar=round(p_bar, 1),
@@ -690,46 +754,33 @@ def process_telemetry_payload(data: dict) -> int:
                     is_simulated=False,
                     data_source="HARDWARE_ESP32",
                     timestamp=now_utc
-                )
-                db.session.add(t_record)
+                ))
 
-                # Alert trigger if critical
-                if status_calc == "CRITICAL":
-                    recent_unresolved = Alert.query.filter_by(cylinder_id=cid, is_resolved=False).first()
-                    if not recent_unresolved:
-                        db.session.add(Alert(
-                            cylinder_db_id=db_c.id,
-                            cylinder_id=cid,
-                            alert_type="CRITICAL",
-                            message=f"Critical pressure reserve ({p_bar:.1f} bar) on {cid}. Replacement recommended.",
-                            created_at=now_utc,
-                            is_resolved=False
-                        ))
-                db.session.commit()
-                # Automatically prune telemetry older than 24 hours (throttled to at most once per 5 min)
-                prune_telemetry_older_than(hours=24)
+                if status_calc == "CRITICAL" and cid.upper() not in unresolved_cids:
+                    db.session.add(Alert(
+                        cylinder_db_id=db_c.id,
+                        cylinder_id=cid,
+                        alert_type="CRITICAL",
+                        message=f"Critical pressure reserve ({p_bar:.1f} bar) on {cid}. Replacement recommended.",
+                        created_at=now_utc,
+                        is_resolved=False
+                    ))
+                    unresolved_cids.add(cid.upper())
 
+            db.session.commit()
+            prune_telemetry_older_than(hours=24)
+
+        try:
             if has_app_context():
-                _persist_to_sqlite()
+                _persist_batch()
             else:
                 with app.app_context():
-                    _persist_to_sqlite()
+                    _persist_batch()
         except Exception:
             try:
                 db.session.rollback()
             except Exception:
                 pass
-
-        # If primary cylinder, mirror to telemetry_instance
-        if cid == telemetry_instance.config["cylinder_id"]:
-            telemetry_instance.current_pressure_bar = p_bar
-            telemetry_instance.current_flow_lpm = f_lpm
-            telemetry_instance.is_sensor_connected = True
-            telemetry_instance.hardware_active = True
-            telemetry_instance.last_hardware_time = datetime.now()
-            telemetry_instance.config["simulation_mode"] = False
-            telemetry_instance.last_update = datetime.now()
-            telemetry_instance.last_update_utc = datetime.now(timezone.utc)
 
     return updated_count
 
@@ -823,9 +874,15 @@ def auto_hardware_serial_worker():
 
             hardware_bridge_state["detected_port"] = target_port
 
-            # Attempt to open serial port
+            # Attempt to open serial port without toggling DTR/RTS (prevents ESP32 auto-reset loop)
             try:
-                ser = serial.Serial(target_port, 115200, timeout=2)
+                ser = serial.Serial()
+                ser.port = target_port
+                ser.baudrate = 115200
+                ser.timeout = 2
+                ser.dtr = False
+                ser.rts = False
+                ser.open()
             except (serial.SerialException, PermissionError, OSError) as port_err:
                 err_str = str(port_err).lower()
                 if "access is denied" in err_str or "permission" in err_str or isinstance(port_err, PermissionError):
@@ -850,8 +907,9 @@ def auto_hardware_serial_worker():
                     line = ser.readline().decode("utf-8", errors="ignore").strip()
                     if not line:
                         consecutive_timeouts += 1
-                        if consecutive_timeouts >= 3:
-                            print(f"[OxySense Auto-Bridge] No data received on {target_port} for 6s. Reconnecting...")
+                        # Allow up to 20s silence (10 * 2s) so Wi-Fi/TLS handshakes never trigger false reconnect/reset
+                        if consecutive_timeouts >= 10:
+                            print(f"[OxySense Auto-Bridge] No data received on {target_port} for 20s. Reconnecting...")
                             break
                         continue
                     consecutive_timeouts = 0

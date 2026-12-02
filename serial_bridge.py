@@ -9,6 +9,7 @@ Usage:
     python serial_bridge.py --port COM4
 """
 
+import os
 import sys
 import time
 import json
@@ -17,7 +18,8 @@ import requests
 import serial
 import serial.tools.list_ports
 
-DASHBOARD_URL = "http://127.0.0.1:5000/api/telemetry"
+DASHBOARD_URL = os.environ.get("OXY_DASHBOARD_URL", "http://127.0.0.1:5000/api/telemetry")
+ESP32_KEY = os.environ.get("ESP32_SECRET_KEY", "OxySense-Hardware-SecKey-2026")
 BAUD_RATE = 115200
 
 def list_available_ports():
@@ -66,11 +68,21 @@ def main():
         sys.exit(1)
 
     packet_count = 0
+    http_session = requests.Session()
+    http_session.headers.update({"X-ESP32-KEY": ESP32_KEY})
 
     while True:
         try:
             print(f"\n[{time.strftime('%H:%M:%S')}] Connecting to {port_name} at {args.baud} baud...")
-            with serial.Serial(port_name, args.baud, timeout=2) as ser:
+            ser = serial.Serial()
+            ser.port = port_name
+            ser.baudrate = args.baud
+            ser.timeout = 2
+            # Keep DTR/RTS low so opening COM port does NOT hard-reset the ESP32
+            ser.dtr = False
+            ser.rts = False
+            ser.open()
+            with ser:
                 print(f"[Connected] Successfully connected to {port_name}!")
                 print("Listening for 6-cylinder telemetry. Press Ctrl+C to exit.\n")
                 
@@ -83,7 +95,7 @@ def main():
                     if line.startswith("{") and line.endswith("}"):
                         try:
                             payload = json.loads(line)
-                            res = requests.post(DASHBOARD_URL, json=payload, timeout=2)
+                            res = http_session.post(DASHBOARD_URL, json=payload, timeout=5)
                             if res.status_code == 200:
                                 packet_count += 1
                                 cyls = payload.get("cylinders", [])
